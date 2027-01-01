@@ -88,6 +88,11 @@ There may be more. About Sony's update, see [The PS3 update 01.01](#the-ps3-upda
 
 ## What is new
 
+**0.4.2**
+- All known discs of both collections can be tried, the Japanese ones too
+- Copies with the PS3 update mixed in, and PS2 and PSP copies, get a clear answer at once
+- A [checklist](#checklist) of what works and what nobody has tested yet
+
 **0.4.1**
 - Real covers, so you see at once which game is which
 - Other editions can be tried: the setup checks whether they fit

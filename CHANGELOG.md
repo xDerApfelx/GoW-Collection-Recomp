@@ -1,12 +1,31 @@
 # Changelog
 
-## Next version
+## 0.4.2
 
-- **PS2 and PSP copies get a clear answer.** The launcher now says that only the two PS3 collections work.
-- **Copies with the PS3 update mixed in are noticed at once.** Until now the setup only stopped after loading its tools. An update installed in RPCS3 or on a PS3 never was a problem.
-- **All other discs can be tried**, the Japanese ones too. The launcher knows them by their code now.
-- **A checklist** in the readme shows what works, and which editions exist.
+Every copy gets a clear answer, and a checklist shows what works.
+
+If you come from 0.4.0 or 0.4.1, nothing has to be built again. Settings, saves and mods stay.
+
+### New
+
+- **All known discs can be tried.** The launcher knows the other discs of both collections by their code: United Kingdom, USA, Asia and Japan. It warns you that yours is untested, and the setup compares the programs.
+- **A checklist.** The [readme](https://github.com/xDerApfelx/GoW-Collection-Recomp#checklist) shows what works in each game, which editions exist, and what nobody has tested yet. You can help to fill it.
+
+### Improved
+
+- **Copies with the PS3 update 01.01 mixed in are noticed at once.** Until now the setup only stopped after loading its tools. An update installed in RPCS3 or on a PS3 never was a problem. You do not need the update.
+- **PS2 and PSP copies get a clear answer.** The launcher says that only the two PS3 collections work.
 - **Safety check for the project.** Nothing is built or published while a key, personal data or a game file is in a commit.
+
+### Fixed
+
+- Japanese discs were refused, because the launcher looked for the English title.
+
+### Known
+
+- Saving, and loading after a restart, works in all four games. Our test started the save itself; saving at a save point while playing is not tested yet.
+- No other edition than BCES00791 and BCES01277 has been tested yet. Please tell us how yours does.
+- Nobody has played one of the games to the end yet.
 
 ## 0.4.1
 

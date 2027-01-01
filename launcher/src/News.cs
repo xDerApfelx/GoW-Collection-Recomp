@@ -7,6 +7,13 @@ static class News
 {
     public static (string Title, string[] Points)[] List =>
     [
+        ("0.4.2",
+        [
+            T("All known discs of both collections can be tried, the Japanese ones too.", "Alle bekannten Discs beider Sammlungen können ausprobiert werden, auch die japanischen."),
+            T("A copy with the PS3 update 01.01 mixed in is noticed as soon as you choose it.", "Eine Kopie mit hineingemischtem PS3-Update 01.01 wird sofort beim Auswählen bemerkt."),
+            T("PS2 and PSP copies get a clear answer: only the two PS3 collections work.", "PS2- und PSP-Kopien bekommen eine klare Antwort: Nur die beiden PS3-Sammlungen gehen."),
+            T("Nothing has to be built again if you come from 0.4.0 or 0.4.1.", "Wer 0.4.0 oder 0.4.1 hat, muss nichts neu bauen."),
+        ]),
         ("0.4.1",
         [
             T("Real covers: you see at once which game is which.", "Echte Cover: Man sieht sofort, welches Spiel welches ist."),

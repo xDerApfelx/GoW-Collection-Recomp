@@ -14,6 +14,12 @@ Die Originalspiele für PS2 und PSP gehen nicht. Das PS3-Update 01.01 brauchst d
 
 **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 
+## Neu in 0.4.2
+
+- Alle bekannten Discs beider Sammlungen lassen sich ausprobieren, auch die japanischen
+- Kopien mit hineingemischtem PS3-Update sowie PS2- und PSP-Kopien bekommen sofort eine klare Antwort
+- Eine [Checkliste](README.md#checklist) zeigt, was geht und was noch niemand getestet hat
+
 ## Neu in 0.4.1
 
 - Echte Cover: Man sieht sofort, welches Spiel welches ist
