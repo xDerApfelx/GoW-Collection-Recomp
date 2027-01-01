@@ -1,0 +1,53 @@
+# Creates the labels and gives each new issue the one chosen under "What is it about?" and that of its graphics card.
+name: Issues
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/issues.yml]
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  labels:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          label() { gh label create "$1" --color "$2" --description "$3" --force; }
+          label bug d73a4a "Something does not work"
+          label enhancement a2eeef "An idea or a wish"
+          label feedback 0e8a16 "How it runs, what people like"
+          label new fbca04 "Nobody has looked at it yet"
+          label "needs info" d4c5f9 "Waiting for an answer from the reporter"
+          label "cannot reproduce" e4e669 "Did not happen here"
+          for a in crash graphics performance sound controls saves setup launcher updates gameplay mods; do label "$a" 5319e7 "Area: $a"; done
+          for g in "God of War" "God of War II" "Chains of Olympus" "Ghost of Sparta"; do label "$g" b60205 "Game"; done
+          label AMD ed1c24 "Graphics card"; label NVIDIA 76b900 "Graphics card"; label Intel 0071c5 "Graphics card"
+  sort:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BODY: ${{ github.event.issue.body }}   # written by anyone: only compared, never run
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          answer() { tr -d '\r' <<< "$BODY" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF' ; }
+          labels=()
+          case "$(answer 'What is it about?' | head -1)" in
+            Crash*) labels+=(crash);; Graphics) labels+=(graphics);; Performance) labels+=(performance);; Sound) labels+=(sound);;
+            Controls) labels+=(controls);; Saves) labels+=(saves);; Setup*) labels+=(setup);; Launcher) labels+=(launcher);;
+            Updates) labels+=(updates);; Gameplay*) labels+=(gameplay);; Mods) labels+=(mods);;
+          esac
+          case "$( { answer 'Game'; answer 'For which game?'; } | head -1 | tr '[:upper:]' '[:lower:]')" in
+            "god of war") labels+=("God of War");; "god of war ii"|"god of war 2") labels+=("God of War II");;
+            "chains of olympus") labels+=("Chains of Olympus");; "ghost of sparta") labels+=("Ghost of Sparta");;
+          esac
+          card=$(answer 'Your PC' | grep -i 'graphics card' || true)
+          grep -qiE 'nvidia|geforce' <<< "$card" && labels+=(NVIDIA)
+          grep -qiE 'amd|radeon' <<< "$card" && labels+=(AMD)
+          grep -qiE 'intel' <<< "$card" && labels+=(Intel)
+          for l in "${labels[@]}"; do gh issue edit "$NUMBER" --add-label "$l"; done
