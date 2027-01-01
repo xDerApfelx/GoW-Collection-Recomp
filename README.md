@@ -187,8 +187,8 @@ as it was. Only a copy with the update mixed into the disc folder cannot be used
 5. Play. If the setup stops, starting it again continues where it was.
 
 Everything stays in the launcher's own folder; your copy of the games is only read. All saves are in `saves`, mods go to
-`mods/<game>`, screenshots to `screenshots`. **Your saves are in this folder too:** copy `saves` somewhere else before
-you delete it.
+`mods/<game>`, screenshots to `screenshots`. **Your saves are in this folder too:** export them on the
+Game page before you delete it.
 
 The long part is compiling: each game is about a million lines of C++ that are turned into a Windows program once.
 Shaders are not part of it, the game prepares them while it starts.
@@ -222,6 +222,22 @@ reports from NVIDIA and Intel are especially welcome.
 | A changed program or a different version | The program file was patched, as in some jailbreak copies, or is not version 01.00. |
 | A step failed | Report it with the ZIP from the Support page. It holds `work/setup.log`. |
 | The picture stutters | Normal at first while shaders are prepared. It gets smooth afterwards. |
+
+## Questions
+
+**Do I need an emulator or a PS3?** No. You need your own copy of the disc as a folder or ISO. [Which copies work](#which-copies-work) lists them.
+
+**Where can I download the games?** Not here, and we do not help with it. Please do not ask in the issues.
+
+**Is God of War III or Ascension included?** No, only the two collections with their four games.
+
+**Does it run on Linux, Steam Deck or a Mac?** Not yet. Linux is planned.
+
+**More than 60 FPS?** Up to 240, at the right game speed. 60 is like the original and the safest choice.
+
+**Which graphics settings should I take?** The Graphics page marks the preset that fits your PC.
+
+**Can I use my old saves?** Saves from RPCS3 should fit, but nobody has tested it yet. Saves from a real PS3 are encrypted and do not work. Saves from the PS2 and PSP games do not fit.
 
 ## For developers
 
