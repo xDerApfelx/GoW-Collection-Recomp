@@ -25,11 +25,65 @@ It is not an emulator. The PS3 program is translated to C++ once and compiled in
 Early version, but it already runs well: all four games start, have picture and sound, and reach 60 frames per second on our
 PC. We tested them up to their first fights, not from beginning to end. So expect bugs, and please report them.
 
-| | Tested | Not tested yet |
-|---|---|---|
-| System | Windows 11 | Windows 10 |
-| Graphics card | AMD Radeon RX 9070 XT | NVIDIA, Intel, older AMD cards |
-| Games | BCES00791 and BCES01277, version 01.00 | every other edition |
+## Checklist
+
+✅ works · ❌ does not work · ❔ nobody has tested it yet. Can you turn a ❔ into something else? [Tell us](../../issues/new/choose).
+
+### Games
+
+| With the European discs BCES00791 and BCES01277 | God of War | God of War II | Chains of Olympus | Ghost of Sparta |
+|---|:---:|:---:|:---:|:---:|
+| Setup from a disc folder | ✅ | ✅ | ✅ | ✅ |
+| Starts, with picture and sound | ✅ | ✅ | ✅ | ✅ |
+| Movies, and skipping them | ✅ | ✅ | ✅ | ✅ |
+| First fights | ✅ | ✅ | ✅ | ✅ |
+| Dying and going on from the checkpoint | ✅ | ✅ | ✅ | ✅ |
+| Saving at a save point and loading after a restart | ❔ | ❔ | ❔ | ❔ |
+| Trophies unlocked while playing | ❔ | ❔ | ❔ | ❔ |
+| Played to the end | ❔ | ❔ | ❔ | ❔ |
+| Extras after the end, such as challenges and bonus movies | ❔ | ❔ | ❔ | ❔ |
+
+### Editions
+
+The code stands on the disc, on its case and in `PS3_GAME/PARAM.SFO`. The launcher also shows it when you choose an untested copy.
+
+| Disc | Region | Version on the disc | Update by Sony | Works? |
+|---|---|---|---|:---:|
+| **God of War Collection** | | | | |
+| BCES00791 | Europe | 01.00 | 01.01 | ✅ |
+| BCES00800 | United Kingdom | 01.00 | 01.01 | ❔ |
+| BCUS98229, also sold as BCAS20102 and BCKS10093 | USA, Asia, Korea | 01.00 | 01.01 | ❔ |
+| BCUS98229 from the God of War Saga | USA, Canada | 02.00 | not clear | ❔ |
+| BLJM60200 | Japan | 01.00 | 01.01 | ❔ |
+| **God of War Collection: Volume II / Origins Collection** | | | | |
+| BCES01277 | Europe | 01.00 | none | ✅ |
+| BCES01278 | United Kingdom | 01.00 | none | ❔ |
+| BCUS98289 | USA | 01.00 | none | ❔ |
+| BCAS20175 | Asia | 01.00 | none | ❔ |
+| BCJS30080 | Japan | 01.01 | none | ❔ |
+
+| PlayStation Store | Codes | Update by Sony | Works? |
+|---|---|---|:---:|
+| God of War HD | NPEA00255, NPUA80490, NPHA80104 | 01.01 | ❌ |
+| God of War II HD | NPEA00256, NPUA80491, NPHA80105 | 01.01 | ❌ |
+| Chains of Olympus | NPEA00308, NPUA80637 | none | ❌ |
+| Ghost of Sparta | NPEA00309, NPUA80636 | none | ❌ |
+
+Discs and versions are from [Redump](http://redump.org), the codes of the store from the
+[RPCS3 compatibility list](https://rpcs3.net/compatibility), the updates from Sony's update server (January 2027).
+There may be more. About Sony's update, see [The PS3 update 01.01](#the-ps3-update-0101).
+
+### PC
+
+| | Works? |
+|---|:---:|
+| Windows 11 | ✅ |
+| Windows 10 | ❔ |
+| AMD Radeon RX 9000, with FSR 4 and FSR 3.1 | ✅ |
+| AMD Radeon RX 6000 and 7000, older cards | ❔ |
+| NVIDIA GeForce | ❔ |
+| Intel Arc and built-in graphics | ❔ |
+| Xbox, PlayStation and other controllers | ❔ |
 
 ## What is new
 
@@ -104,7 +158,8 @@ be added. Single games from the PSN (`.pkg`) cannot be chosen yet.
 
 ### The PS3 update 01.01
 
-You do not need it, and the launcher does not use it. Sony's update for God of War Collection (BCES00791) adds Remote Play for
+You do not need it, and the launcher does not use it. Almost every disc of the collection holds 01.00; 01.01 only exists as a
+download from Sony that is added to it. So whoever has the disc already has the right version. Sony's update for God of War Collection (BCES00791) adds Remote Play for
 the PlayStation Vita and two logos at the start. We compared its programs with those on the disc: about 95 % of the code is
 the same, and the only PS3 functions it uses in addition are those that look for the update itself. We found no sign of better
 graphics or speed. Volume II has no update.

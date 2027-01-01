@@ -171,7 +171,7 @@ class Setup(unittest.TestCase):
 
     def test_other_edition(self):
         """Another edition may be tried. It is built if its programs are the same, otherwise the message says what to report."""
-        disc = self.disc({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229')}, 'us')
+        disc = self.disc({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229', 'God of War\u00ae \u30b3\u30ec\u30af\u30b7\u30e7\u30f3')}, 'us')
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(setup.take(disc), 'BCES00791')
         self.assertIn('BCUS98229, version 01.00) has never been tested', out.getvalue())

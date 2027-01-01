@@ -49,5 +49,7 @@ Sichere ihn, bevor du den Launcher-Ordner löschst.
 
 ## Stand
 
+Was geht und was noch niemand getestet hat, zeigt die [Checkliste](README.md#checklist), auch für die Discs aus anderen Ländern.
+
 Frühe Version. Alle vier Spiele starten und sind bis in die ersten Kämpfe getestet, aber noch keins ist durchgespielt.
 Fehler, Wünsche und Rückmeldungen bitte [hier](../../issues/new/choose) oder über die Hilfe-Seite im Launcher, gern auch auf Deutsch.

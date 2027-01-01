@@ -12,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DEPS, WORK, CACHE = ROOT / 'deps', ROOT / 'work', ROOT / 'deps/_download'
 GAMES = json.loads((ROOT / 'launcher/games.json').read_text('utf8'))['games']
+OTHERS = {   # the other discs of the two collections -> the one our changes are made for
+    'BCES00800': 'BCES00791', 'BCUS98229': 'BCES00791', 'BLJM60200': 'BCES00791',
+    'BCES01278': 'BCES01277', 'BCUS98289': 'BCES01277', 'BCAS20175': 'BCES01277', 'BCJS30080': 'BCES01277'}
 KIT_COMMIT = '02cd4d8984978ba9ce7f73c58a8a5198ae92c766'
 KIT = ROOT / 'external/GoW-Ascension-Recomp'
 GITHUB = 'https://github.com/'
@@ -394,9 +397,7 @@ def identify(path):
     games = [g for g in GAMES.values() if g['disc'] == disc]
     if not games:
         what = f'{title} ({disc}, version {info.get("VERSION", "?")})'
-        ours = next((d for d in dict.fromkeys(g['disc'] for g in GAMES.values())
-                     if all(source.has('PS3_GAME/USRDIR/' + g['self']) for g in GAMES.values() if g['disc'] == d)), None)
-        if re.search(r'god of war\W*(collection|origins)', title, re.I) and ours:
+        if ours := OTHERS.get(disc):
             say(T(f'{what} has never been tested. Only the European discs BCES00791 and BCES01277 are. Try it: the setup checks whether its programs are the same. Please report on the Support page whether it works.',
                   f'{what} wurde noch nie getestet, nur die europäischen Discs BCES00791 und BCES01277. Probier es aus: Die Einrichtung prüft, ob die Programme gleich sind. Bitte melde auf der Hilfe-Seite, ob es geht.'))
             disc, games = ours, [g for g in GAMES.values() if g['disc'] == ours]
