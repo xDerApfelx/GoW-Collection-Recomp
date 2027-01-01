@@ -103,7 +103,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       WINEDEBUG: -all
-      WINEPREFIX: /tmp/wine
     steps:
       - run: sudo dpkg --add-architecture i386 && sudo apt-get update -q && sudo apt-get install -yq wine64 wine xvfb
       - uses: actions/download-artifact@v4
@@ -119,10 +118,12 @@ jobs:
           unzip -q package/GoW-*.zip -d player || unzip -q "$(find package -name 'GoW-*.zip' | head -1)" -d player
           wine --version; xvfb-run -a wineboot -i
       - name: Python and the setup of the package
+        if: ${{ !cancelled() }}
         run: cd player/* && xvfb-run -a timeout 300 wine deps/python/python.exe setup.py --help
       - name: The launcher's own tests
+        if: ${{ !cancelled() }}
         run: |
-          cd player/*; xvfb-run -a timeout 300 wine 'God of War Collection.exe' --test result.txt; code=$?
+          cd player/*; xvfb-run -a timeout 300 wine 'God of War Collection.exe' --test result.txt && code=0 || code=$?
           cat result.txt; exit $code
       - name: Every page of the launcher
         if: ${{ !cancelled() }}
