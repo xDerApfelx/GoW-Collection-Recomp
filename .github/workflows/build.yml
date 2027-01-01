@@ -8,7 +8,15 @@ on:
 permissions:
   contents: read
 jobs:
+  check:   # nothing is built or published while a key, personal data or a game file is in a commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 check.py
   package:
+    needs: check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

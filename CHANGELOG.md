@@ -1,5 +1,10 @@
 # Changelog
 
+## Next version
+
+- **PS2 and PSP copies get a clear answer.** The launcher now says that only the two PS3 collections work.
+- **Safety check for the project.** Nothing is built or published while a key, personal data or a game file is in a commit.
+
 ## 0.4.1
 
 Real covers, and a way to try other editions.

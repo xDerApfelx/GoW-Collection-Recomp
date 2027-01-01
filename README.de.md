@@ -9,7 +9,8 @@ Kopie.
 | God of War Collection: Volume II | Chains of Olympus, Ghost of Sparta | Europa, **BCES01277**, Version 01.00 |
 
 Diese beiden europäischen Discs besitzen, benutzen und testen wir selbst. Andere Versionen kannst du gern ausprobieren: Die
-Einrichtung prüft, ob sie passen. Bitte sag uns, ob es geht.
+Einrichtung prüft, ob sie passen. Bitte sag uns, ob es geht. In den USA heißt Volume II *God of War: Origins Collection*.
+Die Originalspiele für PS2 und PSP gehen nicht.
 
 **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 

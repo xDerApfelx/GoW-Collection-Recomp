@@ -385,7 +385,8 @@ def identify(path):
     try:
         source = Folder(path) if path.is_dir() else Iso(path)
         if not source.has('PS3_GAME/PARAM.SFO'):
-            raise SetupError(T(f'There is no PS3 game in {path.name}.', f'In {path.name} ist kein PS3-Spiel.'))
+            raise SetupError(T(f'There is no PS3 game in {path.name}. The originals for PS2 and PSP do not work, only the two PS3 collections do.',
+                               f'In {path.name} ist kein PS3-Spiel. Die Originale für PS2 und PSP gehen nicht, nur die beiden PS3-Sammlungen.'))
         info = about(source.open('PS3_GAME/PARAM.SFO'))
     except (struct.error, IndexError, UnicodeDecodeError):
         raise SetupError(T('This copy is damaged.', 'Diese Kopie ist beschädigt.')) from None

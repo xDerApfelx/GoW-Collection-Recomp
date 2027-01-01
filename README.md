@@ -9,7 +9,8 @@ Four games, one launcher, built on your own PC from your own copy.
 | God of War Collection: Volume II | Chains of Olympus, Ghost of Sparta | Europe, **BCES01277**, version 01.00 |
 
 These two European discs are the ones we own, use and test. At the moment they are the only supported version. Do you have
-another one? [You are welcome to try it](#other-editions) and tell us whether it works.
+another one? [You are welcome to try it](#other-editions) and tell us whether it works. In the US, Volume II is called
+*God of War: Origins Collection*. The original games for PS2 and PSP do not work.
 
 It is not an emulator. The PS3 program is translated to C++ once and compiled into a normal Windows program.
 
@@ -154,6 +155,7 @@ reports from NVIDIA and Intel are especially welcome.
 | `patches/ps3kit.patch` | our changes to the PS3 runtime |
 | `launcher/` | launcher in C# (WPF); `games.json` lists the games |
 | `tests/` | tests for the setup |
+| `check.py`, `hooks/` | stop a push that contains keys, personal data or game files; switch on with `git config core.hooksPath hooks` |
 | `work/`, `deps/`, `external/`, `games/*/src`, `games/*/spu` | made on your PC, never committed |
 
 ```powershell

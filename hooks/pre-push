@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stops a push before anything leaves this PC. Switch on once with: git config core.hooksPath hooks
+while read -r local sha remote old; do
+  case "$remote" in refs/heads/main|refs/tags/v*) ;; *) echo "Only main and version tags are published, not $remote."; exit 1;; esac
+  case "$sha" in *[!0]*) python check.py "$sha" || exit 1;; esac
+done
