@@ -6,7 +6,10 @@ $env:PATH = "$r/deps/llvm-mingw/bin;$r/deps/cmake/bin;$r/deps/ninja;$env:PATH"
 $python = if ($env:GOW_PYTHON) { $env:GOW_PYTHON } elseif (Test-Path "$r/deps/python/python.exe") { "$r/deps/python/python.exe" } else { (Get-Command python).Source }
 $python = $python -replace '\\', '/'
 $cache = "$r/build/$Game/CMakeCache.txt"   # from another place or another Python: start over
-if ((Test-Path $cache) -and -not ((Select-String $cache -SimpleMatch "CMAKE_HOME_DIRECTORY:INTERNAL=$r/games" -Quiet) -and (Select-String $cache -SimpleMatch "=$python" -Quiet))) { Remove-Item $cache, "$r/build/$Game/build.ninja" -ErrorAction SilentlyContinue }
+if (Test-Path $cache) {
+    $known = Get-Content -LiteralPath $cache -Encoding UTF8
+    if ($known -notcontains "CMAKE_HOME_DIRECTORY:INTERNAL=$r/games" -or -not ($known -like "*Python3_EXECUTABLE*=*" | Where-Object { $_.EndsWith("=$python") })) { Remove-Item -LiteralPath $cache, "$r/build/$Game/build.ninja" -ErrorAction SilentlyContinue }
+}
 if ($Configure -or -not (Test-Path "$r/build/$Game/build.ninja")) {
     cmake -S "$r/games" -B "$r/build/$Game" -G Ninja "-DGAME=$Game" "-DCMAKE_TOOLCHAIN_FILE=$r/cmake/llvm-mingw.cmake" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG" -DPS3RECOMP_FFMPEG_RUNTIME=ON "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=$r/deps/ffmpeg/include" -DPS3RECOMP_PAD_SDL2=ON "-DSDL2_DIR=$r/deps/SDL2-2.32.10/cmake" "-DPython3_EXECUTABLE=$python"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
