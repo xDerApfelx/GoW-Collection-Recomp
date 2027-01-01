@@ -16,25 +16,55 @@ It is not an emulator. The PS3 program is translated to C++ once and compiled in
 
 [Deutsche Kurzfassung](README.de.md)
 
+**[Download the latest version](../../releases/latest)** · [What is new](CHANGELOG.md) · [Report a problem](../../issues/new/choose)
+
 ## State
 
 Early version. All four games start, show picture and sound, and have been tested up to their first fights. Nobody has
-played one to the end yet, so expect bugs. Please [report them](../../issues/new/choose).
+played one to the end yet, so expect bugs.
+
+| | Tested | Not tested yet |
+|---|---|---|
+| System | Windows 11 | Windows 10 |
+| Graphics card | AMD Radeon RX 9070 XT | NVIDIA, Intel, older AMD cards |
+| Games | BCES00791 and BCES01277, version 01.00 | every other edition, and the PS3 update 01.01 |
+
+## New in 0.4.0
+
+- The setup shows each step, the time and the percentage of each game, and keeps running while you use other pages
+- A wrong folder is noticed as soon as you choose it, and other editions are named
+- Each game has its own picture, made from your own copy
+- FSR 4 on more Radeon cards, and FSR 3.1 as a choice of its own
+- Many settings tell you the value of the original game
+
+Everything else is in the [changelog](CHANGELOG.md).
 
 ## Features
 
-- Any resolution up to 4K and beyond, FSR 1, 3.1 and 4, SMAA, sharpening, anisotropic filtering
-- Up to 240 frames per second at the right game speed, field of view, brightness, contrast, gamma
-- Xbox, PlayStation and other controllers, or keyboard and mouse, all keys can be changed
-- Skippable movies, enemy health bar, cheats, trophies, save backups, mods
-- Launcher in English and German; the games in the languages of their disc
+**Picture**
+- Internal resolution up to 4K and beyond, in a window or in full screen
+- AMD FSR 4, 3.1 and 1, SMAA, sharpening, anisotropic filtering
+- Field of view, brightness, contrast, gamma, vibrance
+- 60 frames per second like the original, or up to 240 at the right game speed
+- Shaders are prepared before the game starts, against stutter
+
+**Playing**
+- Xbox, PlayStation and other controllers, or keyboard and mouse. All keys can be changed
+- Skippable movies, health bar for enemies, cheats, trophies
+- Save backups, and a mod folder for each game
+- The games speak the languages of their disc
+
+**Launcher**
+- Setup from your own disc folder or ISO, without any other program
+- Updates with one click, in English and German
+- Reports with logs, for when something goes wrong
 
 ## What you need
 
 - Windows 10 or 11 (64 bit) and a graphics card with DirectX 12. FSR 4 needs a Radeon RX 6000 or newer; every other card gets FSR 3.1 by itself.
 - One or both **European** discs in their original version 01.00. Only these have been tested.
   Other editions contain different programs; see [Other editions](#other-editions).
-- About 4 GB of free space, plus the size of the ISO if you use one (up to 22 GB), and an internet connection for the setup
+- About 3 GB of free space, plus the size of the ISO if you use one (up to 22 GB), and an internet connection for the setup
 
 Nothing else. No emulator, no Python, no compiler: the launcher brings or downloads what it needs into its own folder.
 

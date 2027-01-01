@@ -4,6 +4,14 @@ Ein inoffizieller Windows-Port der beiden europäischen PS3-Collections (BCES007
 God of War II, Chains of Olympus und Ghost of Sparta in einem Launcher. Die Spiele werden auf deinem PC aus deiner
 eigenen Kopie gebaut. **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 
+## Neu in 0.4.0
+
+- Die Einrichtung zeigt jeden Schritt, die Zeit und die Prozente je Spiel und läuft weiter, während du andere Seiten benutzt
+- Ein falscher Ordner fällt sofort beim Auswählen auf, andere Ausgaben werden erkannt
+- Jedes Spiel hat ein eigenes Bild aus deiner eigenen Kopie
+- FSR 4 auf mehr Radeon-Karten, FSR 3.1 einzeln wählbar
+- Viele Einstellungen nennen den Wert des Originalspiels
+
 ## Welche Kopien gehen
 
 | Du hast | Geht das? |

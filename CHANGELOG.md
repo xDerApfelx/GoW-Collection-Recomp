@@ -2,15 +2,34 @@
 
 ## 0.4.0
 
-- Setup shows what it is doing, with time and percent for each game. Other pages can be used meanwhile, closing asks first
-- A wrong folder is noticed as soon as it is chosen; other editions are named, with a request to report them
-- Each game has its own picture in the launcher, taken from your own copy
-- FSR 4 on Radeon RX 6000 and newer, and FSR 3.1 as its own choice. If FSR 4 does not start, FSR 3.1 takes over
-- Settings show the value of the original game
-- The setup needs about 0.5 GB less space afterwards
-- Fixed: the setup could stop with "file in use" while the launcher was open
+A clearer setup, a picture for each game, and more choice for FSR.
 
-After this update the games are built again once. Settings and saves stay.
+**After this update the games are built again once.** Open the Setup page and click **Start setup**. Settings, saves and mods stay.
+
+### New
+
+- **Setup with real progress.** You see the current step, the time and the percentage of each game. You can use all other pages and change the language meanwhile, and closing the launcher asks first.
+- **Wrong copies are noticed at once.** The launcher checks a folder or ISO as soon as you choose it. Volume II in the field of the first collection is moved to its own field.
+- **Other editions are named.** US, Asian and PSN versions cannot be built yet. The launcher says which one you have and asks you to report it.
+- **Each game has its own picture**, made from the films of your own copy.
+- **FSR 3.1 as a choice of its own** on cards that can run FSR 4. It is lighter on the card.
+- **Original values.** Many settings now say what the original game uses.
+
+### Improved
+
+- FSR 4 is now also offered on Radeon RX 6000 and 7000. If it does not start, the game tries FSR 3.1. We could not test this on those cards.
+- "Window size" shows the real size when the game runs in full screen.
+- A new setup needs about 0.5 GB less space.
+
+### Fixed
+
+- The setup could stop with "file in use", because the launcher itself was using a file of the game.
+- Choosing a folder that holds several games picked one of them by chance. Now the launcher asks for the folder of one game.
+
+### Known
+
+- Nobody has played one of the games to the end yet.
+- Tested only on Windows 11 with a Radeon RX 9070 XT. Reports from NVIDIA and Intel cards are very welcome.
 
 ## 0.3.0
 
