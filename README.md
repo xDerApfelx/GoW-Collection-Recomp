@@ -120,10 +120,12 @@ Everything else is in the [changelog](CHANGELOG.md).
 **Playing**
 - Xbox, PlayStation and other controllers, or keyboard and mouse. All keys can be changed
 - Skippable movies, health bar for enemies, cheats, trophies
-- Save backups, and a mod folder for each game
+- Save backups, export and import, and a mod folder for each game
+- Hold a button instead of mashing it, if you like
 - The games speak the languages of their disc
 
 **Launcher**
+- Presets that fit your monitor and graphics card, and separate settings for a game if you want them
 - Setup from your own disc folder or ISO, without any other program
 - Updates with one click, in English and German
 - Reports with logs, for when something goes wrong

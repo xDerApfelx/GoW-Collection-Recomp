@@ -22,7 +22,7 @@ static class SelfTest
             {
                 Core.LoadSettings();
                 P("Defaults are valid", Core.Options.All(o => o.Valid(o.Default)), string.Join(",", Core.Options.Where(o => !o.Valid(o.Default)).Select(o => o.Id)));
-                If(fsr, "Presets are valid", () => (Core.Presets.All(v => v.Values.All(w => Core.Options.First(o => o.Id == w.Key).Valid(w.Value))), ""), noFsr);
+                If(fsr, "Presets are valid", () => (Core.Presets().All(v => v.Values.All(w => Core.Options.First(o => o.Id == w.Key).Valid(w.Value))), ""), noFsr);
                 Core.Set("aniso", "4"); Core.Set("game", "gos"); Core.LoadSettings();
                 P("Saving and loading", Core.W("aniso") == "4" && Core.Selected.Id == "gos");
                 File.WriteAllText(Core.SettingsFile, """{"aniso":"99","sharpness":"abc","scaling":"dlss","smoothing":"1","game":"gow9","pad.cross":"zz","vsync":0}"""); Core.LoadSettings();
@@ -30,9 +30,19 @@ static class SelfTest
                 File.WriteAllText(Core.SettingsFile, "{broken"); Core.LoadSettings(); P("Broken file", Core.W("aniso") == "16");
                 Core.AssignKey("cross", 1, "J");
                 Core.Set("display", "0"); Core.Set("window", "1920x1080"); Core.Set("scaling", "fsr3"); Core.Set("resolution", "100"); Core.Set("resolution2", "200");
-                If(fsr, "FSR 4 / 3.1: camera per collection, never above the output size", () => (Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && !Core.GameEnvironment(Core.Games[2]).ContainsKey("FSR3_SCALE") && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder), noFsr);
+                If(fsr, "FSR 4 / 3.1: camera per collection, never above the output size", () => (Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && Core.GameEnvironment(Core.Games[2])["PS3_RENDER_SCALE"] == "100" && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder), noFsr);
                 Core.Set("resolution2", "100"); If(fsr, "FSR 4 / 3.1: Volume II", () => (Core.GameEnvironment(Core.Games[2]).GetValueOrDefault("FSR3_CAM_REG") == "0", ""), noFsr);
                 Core.Set("scaling", "fsr"); P("FSR 1 without FSR 4", !Core.GameEnvironment(Core.Games[0]).ContainsKey("FSR3_SCALE"));
+                foreach (var (size, steps, steps2, best, best2) in new[] { ("3840x2160", "100,200,300", "100,200", "300", "200"), ("2560x1440", "100,200", "100", "200", "100"), ("1280x720", "100", "100", "100", "100") })
+                {
+                    Core.Set("window", size); Core.Set("scaling", "fsr3"); string All(string id, int g) => string.Join(",", Core.Options.First(o => o.Id == id).Choices!(Core.Games[g]).Select(a => a.Value)); var p = Core.Presets();
+                    P($"Steps and presets at {size}", All("resolution", 0) == steps && All("resolution2", 2) == steps2 && p[3].Values["resolution"] == best && p[3].Values["resolution2"] == best2 && p.Select(x => string.Join(",", x.Values.Values)).Distinct().Count() == p.Length, string.Join(" | ", p.Select(x => $"{x.Name} {x.Values["resolution"]}/{x.Values["resolution2"]}")));
+                }
+                Core.Set("window", "2560x1440"); Core.Set("resolution", "400"); P("A step above the monitor falls back with FSR 4 / 3.1", Core.GameEnvironment(Core.Games[0])["PS3_RENDER_SCALE"] == "200");
+                Core.Set("scaling", "linear"); P("Without them it stays", Core.GameEnvironment(Core.Games[0])["PS3_RENDER_SCALE"] == "400");
+                Core.Set("game", "gow1"); Core.Set("sharpness", "20"); Core.Set("own.gos", "1"); Core.Set("game", "gos"); Core.Set(Core.Place("sharpness"), "80"); Core.Set(Core.Place("size"), "110"); Core.LoadSettings();
+                P("Settings of a single game", Core.W("sharpness") == "80" && Core.GameEnvironment(Core.Games[0])["LD_SHARPEN"] == "20" && Core.GameEnvironment(Core.Games[3])["LD_SHARPEN"] == "80" && Core.W("sharpness") == "80" && Core.Values["size"] == "110");
+                Core.Set("vibrance", "35"); P("What it does not change stays shared", Core.W("vibrance") == "35"); Core.Set("own.gos", "0"); P("Switched off: shared again", Core.W("sharpness") == "20");
                 P("Assigning a key removes it elsewhere", Core.Values["key.cross"] == "Space,J" && Core.Values["key.square"] == "Mouse1");
                 Core.AssignKey("cross", 0, null); P("Clearing a key", Core.Values["key.cross"] == "J");
             });
@@ -69,6 +79,12 @@ static class SelfTest
                 var z = Core.BackUp(s)!; P("Backup made", File.Exists(z)); P("Unchanged: no second one", Core.BackUp(s) == null);
                 File.WriteAllText(f, "newer"); Thread.Sleep(1100); Core.RestoreBackup(s, z);
                 P("Restored", File.ReadAllText(f) == "old" && Core.Backups(s).Length == 2);
+                string Save(string root, string name, string text) { var o = Path.Combine(tmp, root, "deep", name); Directory.CreateDirectory(o); File.WriteAllText(Path.Combine(o, "PARAM.SFO"), "x"); File.WriteAllText(Path.Combine(o, "DATA"), text); return Path.Combine(tmp, root); }
+                string Data(string name) => File.ReadAllText(Path.Combine(s.SaveFolder, name, "DATA"));
+                Save("in", "BCES00791_TEST_1", "new"); Save("in", "BCES00791_TEST_2", "new"); P("Saves taken over from a folder", Core.ImportSaves(s, Save("in", "BCES00791_GOW2", "other game")) == 2 && Data("BCES00791_TEST_1") == "new" && Directory.GetDirectories(s.SaveFolder).Length == 3 && File.Exists(f));
+                var packed = Path.Combine(tmp, "saves.zip"); Core.ExportSaves(s, packed); File.WriteAllText(Path.Combine(s.SaveFolder, "BCES00791_TEST_1", "DATA"), "later"); P("Export and import", Core.ImportSaves(s, packed) == 2 && Data("BCES00791_TEST_1") == "new");
+                var ps3 = Save("ps3", "BCES00791_TEST_1", "encrypted"); File.WriteAllText(Path.Combine(ps3, "deep", "BCES00791_TEST_1", "PARAM.PFD"), "\0\0\0\0PFDB");
+                foreach (var (what, from) in new[] { ("An encrypted PS3 save is refused", ps3), ("Saves of another game are refused", Save("foreign", "BCES01277-COO", "x")) }) try { Core.ImportSaves(s, from); P(what, false); } catch (InvalidDataException e) { P(what, Data("BCES00791_TEST_1") == "new" && !Directory.Exists(s.SaveFolder + ".new"), e.Message); }
                 var k = Path.Combine(tmp, "k.zip"); File.WriteAllText(k, "not a zip");
                 try { Core.RestoreBackup(s, k); P("Broken backup refused", false); } catch (InvalidDataException) { P("Broken backup leaves the save alone", File.ReadAllText(f) == "old"); }
             });

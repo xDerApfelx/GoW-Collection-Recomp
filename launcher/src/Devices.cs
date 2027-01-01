@@ -51,7 +51,7 @@ static unsafe partial class Devices
     static List<Card>? cards;
     public static List<Card> Cards => cards ??= ReadCards();
     /// <summary>The card the game will use: the chosen one, otherwise the one with the most memory.</summary>
-    public static Card? Card => Cards.FirstOrDefault(k => k.Name == Core.Values.GetValueOrDefault("card")) ?? Cards.MaxBy(k => k.MemoryMB);
+    public static Card? Card => Cards.FirstOrDefault(k => k.Name == Core.W("card")) ?? Cards.MaxBy(k => k.MemoryMB);
     static List<Card> ReadCards()
     {
         var l = new List<Card>();

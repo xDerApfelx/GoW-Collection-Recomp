@@ -20,7 +20,7 @@ static class Program
                 if (Core.Obstacle(s) is { Length: > 0 } h) throw new InvalidOperationException(h);
                 foreach (var (k, w) in more.Select(x => x.Split('=', 2)).Where(x => x.Length == 2).Select(x => (x[0], x[1])))
                     if (Core.Options.FirstOrDefault(o => o.Id == k) is not { } o) Core.Extra[k] = w;
-                    else if (o.Valid(w)) Core.Values[k] = w;
+                    else if (o.Valid(w)) Core.Values[k] = Core.Values[$"{s.Id}.{k}"] = w;
                     else throw new ArgumentException($"{k}={w}");
                 using var p = Core.StartGame(s);
                 if (Update.Managed) p.WaitForExit();   // it counts the time and copies the saves when this program ends

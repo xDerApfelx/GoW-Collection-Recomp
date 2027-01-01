@@ -18,6 +18,7 @@ record Game(string Id, string Name, string Elf, string Disc, int Width, int Heig
     public string SaveFolder => Path.Combine(Folder, "gamedata", "dev_hdd0", "home", "00000001", "savedata");
     public string ShaderFolder => Path.Combine(Folder, "scratch", "rsx_shader_cache_v2");
     public string ModFolder => Path.Combine(Core.Root, "mods", Id);
+    public string TextureFolder => Path.Combine(Core.Root, "textures", Id);
     public string LogFolder => Path.Combine(Folder, "logs");
     public string BackupFolder => Path.Combine(Folder, "backups");
 }
@@ -39,6 +40,7 @@ class Option
     {
         if (OnOff) return w is "0" or "1";
         if (Slider) return int.TryParse(w, out var z) && z >= 0 && z <= Max;
+        if (Id.StartsWith("resolution")) return w is "100" or "200" or "300" or "400";   // what fits the monitor is decided in Core.Scale
         return Id is "monitor" or "card" || Core.Games.Any(s => Choices!(s).Any(a => a.Value == w && a.Disabled == null));
     }
 }
@@ -81,10 +83,30 @@ static class Core
     }
     public static string Level(double r) => r > 1.01 ? T("above the monitor", "über dem Monitor") : r > .99 ? T("Native", "Nativ") : r >= .72 ? "Ultra Quality"
         : r >= .62 ? T("Quality", "Qualität") : r >= .55 ? T("Balanced", "Ausgewogen") : r >= .45 ? "Performance" : "Ultra Performance";
-    static (string, string, string?)[] Resolutions(Game s)
+    /// <summary>FSR 4 and 3.1: they enlarge to the size of the monitor, so the game never has to draw more than that.</summary>
+    static bool Temporal => W("scaling") is "fsr3" or "fsr31";
+    static double Share(Game s, int percent) => s.Height * percent / 100.0 / Output().H;
+    /// <summary>The sizes the renderer can draw in (whole multiples only), in percent of the PS3's.</summary>
+    static int[] Percents(Game s) => Enumerable.Range(1, s.IsVolume2 ? 3 : 4).Select(i => i * 100).ToArray();
+    static (string, string, string?)[] Steps(Game s) => Percents(s).Where(p => !Temporal || p == 100 || Share(s, p) <= 1)
+        .Select(p => ($"{p}", $"{Level(Share(s, p))}  ·  {s.Width * p / 100} × {s.Height * p / 100}{(p == 100 ? "  (PS3)" : "")}", (string?)null)).ToArray();
+    /// <summary>The size that is really drawn in, in percent of the PS3's. A step from a larger monitor falls back to the best one that fits.</summary>
+    public static int Scale(Game s)
     {
-        var h = Output().H;
-        return Enumerable.Range(1, s.IsVolume2 ? 3 : 4).Select(i => ($"{i}00", $"{s.Width * i} × {s.Height * i}  ·  {Level((double)s.Height * i / h)} ({100 * s.Height * i / h} %)", (string?)null)).ToArray();
+        var chosen = int.Parse(W(s.IsVolume2 ? "resolution2" : "resolution"));
+        return Steps(s).Select(x => int.Parse(x.Item1)).Where(p => p <= chosen).DefaultIfEmpty(100).Max();
+    }
+    /// <summary>The step closest to a share of the monitor's height, for the presets.</summary>
+    static string Nearest(bool volume2, double share)
+    {
+        var s = Games.First(x => x.IsVolume2 == volume2);
+        return $"{Percents(s).Where(p => p == 100 || Share(s, p) <= 1).MinBy(p => Math.Abs(Share(s, p) - share))}";
+    }
+    public static string Drawing()
+    {
+        var s = Selected; var (b, h) = Output(); var p = Scale(s);
+        return T($"Draws {s.Width * p / 100} × {s.Height * p / 100}, shows {b} × {h}.", $"Zeichnet in {s.Width * p / 100} × {s.Height * p / 100}, zeigt {b} × {h}.")
+            + (Temporal ? T(" A lower step is faster, a higher one sharper.", " Eine niedrige Stufe ist schneller, eine hohe schärfer.") : T(" More than the monitor smooths edges, but costs a lot.", " Mehr als der Monitor glättet Kanten, kostet aber viel Leistung."));
     }
     /// <summary>Folder with AMD's FidelityFX files, empty if they are missing.</summary>
     public static string FsrFolder => new[] { Path.Combine(Root, "fidelityfx"), Path.Combine(Root, "deps", "fidelityfx-2.4.0") }
@@ -120,7 +142,7 @@ static class Core
         ["display"] = "PS3_FULLSCREEN", ["window"] = "PS3_WINDOW_SIZE", ["vsync"] = "PS3_VSYNC", ["scaling"] = "PS3_SCALE_FILTER", ["aniso"] = "PS3_ANISO",
         ["sharpness"] = "LD_SHARPEN", ["vibrance"] = "LD_VIBRANCE", ["fps"] = "LD_PERF_OVERLAY", ["fps_content"] = "LD_PERF_OVERLAY_SHOW", ["fps_corner"] = "LD_PERF_OVERLAY_POS",
         ["fps_interval"] = "LD_PERF_OVERLAY_MS", ["fps_limit"] = "PS3_FPS_LIMIT", ["shader"] = "LD_PSO_PRECOMPILE", ["priority"] = "PS3_PROCESS_PRIORITY", ["language"] = "PS3_SYS_LANG",
-        ["confirm"] = "PS3_ENTER_BUTTON", ["volume"] = "PS3_VOLUME", ["vibration"] = "PS3_PAD_RUMBLE", ["deadzone"] = "PS3_PAD_DEADZONE",
+        ["confirm"] = "PS3_ENTER_BUTTON", ["volume"] = "PS3_VOLUME", ["vibration"] = "PS3_PAD_RUMBLE", ["deadzone"] = "PS3_PAD_DEADZONE", ["hold_mash"] = "GOW_HOLD_MASH",
     };
 
     public static List<Option> Options = [];
@@ -138,11 +160,9 @@ static class Core
                 Choices = _ => A(new[] { "1280x720", "1600x900", "1920x1080", "2560x1440", "3200x1800", "3840x2160" }.Select(x => (x, x.Replace("x", " × "))).ToArray()) },
             new() { Id = "vsync", Page = "Graphics", Group = g, Title = "VSync", Hint = T("On prevents tearing. Off reacts a little faster.", "An verhindert zerrissene Bilder. Aus reagiert etwas schneller."), Default = "1", Original = "1" },
 
-            new() { Id = "resolution", Page = "Graphics", Group = g = T("Upscaling", "Hochskalierung"), Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => !s.IsVolume2, Default = "100", Choices = Resolutions,
-                Hint = T("The size the game draws at. Original: 1280 × 720. For God of War 1 and 2.", "So groß zeichnet das Spiel das Bild. Original: 1280 × 720. Gilt für God of War 1 und 2.") },
-            new() { Id = "resolution2", Page = "Graphics", Group = g, Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => s.IsVolume2, Default = "100", Choices = Resolutions,
-                Hint = T("The size the game draws at. Original: 1920 × 1080. For Chains of Olympus and Ghost of Sparta.", "So groß zeichnet das Spiel das Bild. Original: 1920 × 1080. Gilt für Chains of Olympus und Ghost of Sparta.") },
-            new() { Id = "scaling", Page = "Graphics", Group = g, Title = T("Upscaler", "Verfahren"), Hint = T("How the smaller picture is enlarged. FSR 4 and 3.1 use several frames and smooth edges as well. FSR 4 needs a Radeon RX 6000 or newer and a current driver; everywhere else FSR 3.1 runs by itself.", "Wie das kleinere Bild auf den Monitor vergrößert wird. FSR 4 und 3.1 nutzen mehrere Bilder und glätten dabei auch die Kanten. FSR 4 braucht eine Radeon RX 6000 oder neuer und einen aktuellen Treiber, sonst läuft von selbst FSR 3.1."), Default = "fsr", OriginalText = T("none, the picture went to the TV as it was", "keins, das Bild ging so an den Fernseher"), Choices = _ => Upscaler() },
+            new() { Id = "scaling", Page = "Graphics", Group = g = T("Upscaling", "Hochskalierung"), Title = "Upscaler", Hint = T("How the smaller picture is enlarged. FSR 4 and 3.1 use several frames and smooth edges as well. FSR 4 needs a Radeon RX 6000 or newer and a current driver; everywhere else FSR 3.1 runs by itself.", "Wie das kleinere Bild auf den Monitor vergrößert wird. FSR 4 und 3.1 nutzen mehrere Bilder und glätten dabei auch die Kanten. FSR 4 braucht eine Radeon RX 6000 oder neuer und einen aktuellen Treiber, sonst läuft von selbst FSR 3.1."), Default = "fsr", OriginalText = T("none, the picture went to the TV as it was", "keins, das Bild ging so an den Fernseher"), Choices = _ => Upscaler() },
+            new() { Id = "resolution", Page = "Graphics", Group = g, Title = T("Step (internal resolution)", "Stufe (interne Auflösung)"), OnlyFor = s => !s.IsVolume2, Default = "100", Choices = Steps, Hint = "" },
+            new() { Id = "resolution2", Page = "Graphics", Group = g, Title = T("Step (internal resolution)", "Stufe (interne Auflösung)"), OnlyFor = s => s.IsVolume2, Default = "100", Choices = Steps, Hint = "" },
             new() { Id = "sharpness", Page = "Graphics", Group = g, Title = T("Sharpness", "Schärfe"), Hint = T("AMD's sharpening (RCAS).", "AMDs Nachschärfung (RCAS)."), Default = "60", Original = "0", Max = 100 },
             new() { Id = "smoothing", Page = "Graphics", Group = g, Title = T("Anti-aliasing", "Kantenglättung"), Hint = T("SMAA removes jagged edges.", "SMAA entfernt Treppchen an Kanten."), Default = "high", OriginalText = T("none added. God of War 1 and 2 have 2x MSAA of their own, which always stays on", "nichts zusätzlich. God of War 1 und 2 haben eigenes 2x MSAA, das immer an bleibt"),
                 Choices = _ => A(("0", T("Off", "Aus")), ("low", "SMAA " + T("low", "niedrig")), ("medium", "SMAA " + T("medium", "mittel")), ("high", "SMAA " + T("high", "hoch")), ("ultra", "SMAA ultra")) },
@@ -168,13 +188,13 @@ static class Core
             new() { Id = "cheat_magic", Page = "Cheats", Group = g, Title = T("Infinite magic", "Unendlich Magie"), Hint = T("Works once Kratos has magic.", "Wirkt, sobald Kratos Magie besitzt."), Default = "0" },
             new() { Id = "cheat_rage", Page = "Cheats", Group = g, Title = T("Rage always full", "Zorn immer voll"), Hint = T("Rage of the Gods and Rage of the Titans, once Kratos has them.", "Zorn der Götter und Zorn der Titanen, sobald Kratos sie besitzt."), OnlyFor = s => !s.IsVolume2, Default = "0" },
             new() { Id = "cheat_orbs", Page = "Cheats", Group = g, Title = T("Many red orbs", "Viele rote Kugeln"), Hint = T("Always at least 30,000, enough for any upgrade. They stay in your save even after you turn the cheat off.", "Immer mindestens 30.000, genug für jede Verbesserung. Sie bleiben im Spielstand, auch wenn du den Cheat wieder ausschaltest."), Default = "0" },
-            new() { Id = "fps_limit", Page = "Performance", Group = g = T("Frame rate", "Bildrate"), Title = T("Frames per second", "Bilder pro Sekunde"), Hint = T("More makes motion smoother, the game speed stays the same. With VSync the monitor's rate is the most. If a spot gets stuck above 60 (button mashing, climbing), set 60 for it.", "Mehr macht Bewegungen flüssiger, das Spieltempo bleibt gleich. Mit VSync zählt höchstens, was der Monitor schafft. Klemmt über 60 eine Stelle (schnelles Tastendrücken, Klettern), dort kurz auf 60 stellen."), Default = "0", OriginalText = T("60. Both collections already ran at 60 on the PS3", "60. Beide Collections liefen schon auf der PS3 mit 60"),
+            new() { Id = "fps_limit", Page = "Performance", Group = g = T("Frame rate", "Bildrate"), Title = T("Frames per second", "Bilder pro Sekunde"), Hint = T("More makes motion smoother, the game speed stays the same. With VSync the monitor's rate is the most. 60 is what the PS3 showed and the safest choice. If a spot gets stuck above 60 (climbing, pushing), set 60 for it.", "Mehr macht Bewegungen flüssiger, das Spieltempo bleibt gleich. Mit VSync zählt höchstens, was der Monitor schafft. 60 ist wie auf der PS3 und am sichersten. Klemmt über 60 eine Stelle (Klettern, Schieben), dort kurz auf 60 stellen."), Default = "0", OriginalText = T("60. Both collections already ran at 60 on the PS3", "60. Beide Collections liefen schon auf der PS3 mit 60"),
                 Choices = _ => A(("30", "30"), ("0", "60 (Original)"), ("90", "90"), ("120", "120"), ("144", "144"), ("165", "165"), ("240", "240")) },
-            new() { Id = "priority", Page = "Performance", Group = g, Title = T("Priority over other programs", "Vorrang vor anderen Programmen"), Hint = T("Helps when a lot runs in the background.", "Hilft, wenn im Hintergrund viel läuft."), Default = "1",
+            new() { Id = "priority", Page = "Performance", Group = g, Title = T("Priority over other programs", "Vorrang vor anderen Programmen"), Hint = T("Recommended: Slightly higher. High can slow down Windows, Discord or a recording.", "Empfohlen: Etwas höher. Hoch kann Windows, Discord oder eine Aufnahme ausbremsen."), Default = "1",
                 Choices = _ => A(("0", "Normal"), ("1", T("Slightly higher", "Etwas höher")), ("2", T("High", "Hoch"))) },
             new() { Id = "card", Page = "Performance", Group = g = T("Graphics card", "Grafikkarte"), Title = T("Card", "Karte"), Hint = T("Automatic picks the fastest.", "Automatisch nimmt die stärkste."), Default = "",
                 Choices = _ => [("", T("Automatic", "Automatisch"), null), .. Devices.Cards.Select(k => (k.Name, $"{k.Name} ({k.MemoryMB / 1024.0:0.#} GB)", (string?)null))] },
-            new() { Id = "texture_cache", Page = "Performance", Group = g, Title = T("Texture memory", "Texturspeicher"), Hint = T("How much video memory textures may use.", "So viel Grafikspeicher dürfen Texturen belegen."), Default = "0",
+            new() { Id = "texture_cache", Page = "Performance", Group = g, Title = T("Texture memory", "Texturspeicher"), Hint = T("How much video memory textures may use. Recommended: Automatic. Only set a value if the game stutters because the card's memory is full.", "So viel Grafikspeicher dürfen Texturen belegen. Empfohlen: Automatisch. Nur einstellen, wenn das Spiel ruckelt, weil der Speicher der Karte voll ist."), Default = "0",
                 Choices = _ => A(("0", T("Automatic", "Automatisch")), ("1024", "1 GB"), ("2048", "2 GB"), ("4096", "4 GB"), ("8192", "8 GB")) },
             new() { Id = "shader", Page = "Performance", Group = "Shader", Title = T("Prepare shaders before the start", "Shader vor dem Start vorbereiten"), Hint = T("Prevents stutter while playing. The start takes a little longer.", "Verhindert Ruckler beim Spielen. Der Start dauert dann etwas länger."), Default = "1" },
 
@@ -187,11 +207,14 @@ static class Core
             new() { Id = "enemy_health", Page = "Game", Group = g = T("Display", "Anzeigen"), Title = T("Enemy health bar", "Lebensbalken der Gegner"), Hint = T("Shows the health of the enemy hit last, top centre.", "Zeigt oben in der Mitte das Leben des zuletzt getroffenen Gegners."), Default = "0", Original = "0" },
             new() { Id = "movies", Page = "Game", Group = g = T("Flow", "Ablauf"), Title = T("Skip films", "Filme überspringen"), Hint = T("Works in all four games.", "Gilt für alle vier Spiele."), Default = "2", Original = "2",
                 Choices = _ => A(("0", T("Never", "Nie")), ("2", T("With START", "Mit START")), ("1", T("Always", "Immer"))) },
+            new() { Id = "hold_mash", Page = "Game", Group = g, Title = T("Hold instead of mash", "Halten statt hämmern"), Hint = T("When the game wants a button pressed quickly, holding it is enough. For chests, doors and finishing moves.", "Will das Spiel schnelles Drücken, reicht Gedrückthalten. Für Truhen, Türen und Todesstöße."), Default = "0", Original = "0" },
             new() { Id = "confirm", Page = "Game", Group = g, Title = T("Confirm with", "Bestätigen mit"), Hint = T("In the console's own windows, such as saving.", "In den Fenstern der Konsole, zum Beispiel beim Speichern."), Default = "cross", Original = "cross", Choices = _ => A(("cross", T("Cross ✕", "Kreuz ✕")), ("circle", T("Circle ○", "Kreis ○"))) },
             new() { Id = "backup", Page = "Game", Group = T("Saves", "Spielstände"), Title = T("Back up before every start", "Vor jedem Start sichern"), Hint = T("Keeps the last 20 backups. Only when something changed.", "Behält die letzten 20 Sicherungen. Nur wenn sich etwas geändert hat."), Default = "1" },
 
             new() { Id = "deadzone", Page = "Controls", Group = "Controller", Title = T("Stick dead zone", "Totzone der Sticks"), Hint = T("Raise it when Kratos walks by himself.", "Höher, wenn Kratos von allein läuft."), Default = "10", Max = 50 },
             new() { Id = "vibration", Page = "Controls", Group = "Controller", Title = "Vibration", Hint = "", Default = "1", Original = "1" },
+
+            new() { Id = "texture_dump", Page = "ModTools", Group = "", Title = T("Save the game's textures while playing", "Texturen beim Spielen speichern"), Hint = T("Every texture the game shows is saved once as a PNG. Slows the game down, so turn it off again afterwards.", "Jede Textur, die das Spiel zeigt, wird einmal als PNG gespeichert. Bremst das Spiel, danach also wieder ausschalten."), Default = "0" },
 
             new() { Id = "interface", Page = "Launcher", Group = g = T("Look", "Aussehen"), Title = T("Launcher language", "Sprache des Launchers"), Hint = "", Default = "en", Choices = _ => A(("en", "English"), ("de", "Deutsch")) },
             new() { Id = "size", Page = "Launcher", Group = g, Title = T("Interface size", "Größe der Oberfläche"), Hint = "", Default = "100", Choices = _ => A(new[] { 80, 90, 100, 110, 125, 150, 175, 200 }.Select(x => ($"{x}", $"{x} %")).ToArray()) },
@@ -202,13 +225,34 @@ static class Core
         ];
     }
 
-    public static readonly (string Name, Dictionary<string, string> Values)[] Presets =
-    [
-        ("Original", new() { ["resolution"] = "100", ["resolution2"] = "100", ["scaling"] = "linear", ["smoothing"] = "0", ["aniso"] = "0", ["sharpness"] = "0", ["vibrance"] = "0" }),
-        ("Performance", new() { ["resolution"] = "100", ["resolution2"] = "100", ["scaling"] = "fsr3", ["smoothing"] = "high", ["aniso"] = "16", ["sharpness"] = "60" }),
-        ("Quality", new() { ["resolution"] = "200", ["resolution2"] = "200", ["scaling"] = "fsr3", ["smoothing"] = "high", ["aniso"] = "16", ["sharpness"] = "60" }),
-        ("4K", new() { ["resolution"] = "300", ["resolution2"] = "200", ["scaling"] = "fsr3", ["smoothing"] = "ultra", ["aniso"] = "16", ["sharpness"] = "40" }),
-    ];
+    public static (string Name, string Text, Dictionary<string, string> Values)[] Presets()
+    {
+        Dictionary<string, string> Fsr(double share, string smoothing, string aniso, string sharpness) => new()
+            { ["resolution"] = Nearest(false, share), ["resolution2"] = Nearest(true, share), ["scaling"] = "fsr3", ["smoothing"] = smoothing, ["aniso"] = aniso, ["sharpness"] = sharpness };
+        return
+        [
+            ("Original", T("As on the PS3, only enlarged.", "Wie auf der PS3, nur vergrößert."), new() { ["resolution"] = "100", ["resolution2"] = "100", ["scaling"] = "linear", ["smoothing"] = "0", ["aniso"] = "0", ["sharpness"] = "0", ["vibrance"] = "0" }),
+            (T("Fast", "Schnell"), T("The lowest step. For laptops and older cards.", "Die niedrigste Stufe. Für Laptops und ältere Karten."), Fsr(0, "low", "8", "60")),
+            (T("Balanced", "Ausgewogen"), T("A middle step, sharp and still light.", "Eine mittlere Stufe, scharf und trotzdem sparsam."), Fsr(.74, "high", "16", "60")),
+            (T("Best picture", "Bestes Bild"), T("Draws as large as your monitor, FSR only smooths.", "Zeichnet so groß wie dein Monitor, FSR glättet nur noch."), Fsr(1, "ultra", "16", "40")),
+        ];
+    }
+    /// <summary>Which preset fits this PC (a place in Presets): by video memory and by how many pixels have to be filled.</summary>
+    public static int Recommended()
+    {
+        var gb = (Devices.Card?.MemoryMB ?? 0) / 1024.0; var (b, h) = Output();
+        return gb >= (b * h > 5_000_000 ? 11 : 7) ? 3 : gb >= (b * h > 5_000_000 ? 7 : 3.5) ? 2 : 1;
+    }
+
+    // ---- Settings of a single game -------------------------------------------------------------------------------
+    public static readonly string[] OwnPages = ["Graphics", "Performance", "Game", "Cheats"];
+    static Game? starting;   // the game whose settings are asked for, when it is not the one on the screen
+    /// <summary>The place a setting is stored in: "gow1.sharpness" while this game has settings of its own, otherwise "sharpness".</summary>
+    public static string Place(string id)
+    {
+        var s = starting ?? Selected;
+        return Values.GetValueOrDefault("own." + s.Id) == "1" && Options.Any(o => o.Id == id && OwnPages.Contains(o.Page)) ? $"{s.Id}.{id}" : id;
+    }
 
     // (name for the runtime, keys, controller button, English text, German text)
     public static readonly (string Id, string Keys, string Pad, string En, string De)[] Keys =
@@ -223,7 +267,7 @@ static class Core
     ];
     public static readonly string[] PadButtons = ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "back", "start", "guide", "up", "down", "left", "right", "none"];
 
-    public static string W(string id) => Values.TryGetValue(id, out var w) ? w : Options.First(o => o.Id == id).Default;
+    public static string W(string id) => Values.TryGetValue(Place(id), out var w) || Values.TryGetValue(id, out w) ? w : Options.First(o => o.Id == id).Default;
     /// <summary>A setting that is not an option: folders, mods, play time.</summary>
     public static void Set(string id, string value) { Values[id] = value; SaveSettings(); }
 
@@ -260,6 +304,8 @@ static class Core
         foreach (var s in Games)
         {
             Values["mods." + s.Id] = old.GetValueOrDefault("mods." + s.Id, "");
+            Values["own." + s.Id] = old.GetValueOrDefault("own." + s.Id) == "1" ? "1" : "0";
+            foreach (var o in Options.Where(o => OwnPages.Contains(o.Page))) if (old.TryGetValue($"{s.Id}.{o.Id}", out var own) && o.Valid(own)) Values[$"{s.Id}.{o.Id}"] = own;
             Values["time." + s.Id] = long.TryParse(old.GetValueOrDefault("time." + s.Id), out var z) && z >= 0 ? $"{z}" : "0";
         }
     }
@@ -354,15 +400,20 @@ static class Core
 
     public static Dictionary<string, string> GameEnvironment(Game s)
     {
+        starting = s;
+        try { return EnvironmentOf(s); } finally { starting = null; }
+    }
+    static Dictionary<string, string> EnvironmentOf(Game s)
+    {
         var e = Data.GetProperty("environment").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
         foreach (var (id, name) in EnvironmentNames) e[name] = W(id);
         if (!Options.First(o => o.Id == "language").Choices!(s).Any(a => a.Value == W("language"))) e["PS3_SYS_LANG"] = "1";   // Polish exists in the second collection only
         var factor = Math.Max(1, (int)Math.Round(Output().H / 1080.0));   // twice as large on 4K, so that it stays readable
-        e["PS3_RENDER_SCALE"] = W(s.IsVolume2 ? "resolution2" : "resolution");
-        if (W("scaling") is "fsr3" or "fsr31")
+        e["PS3_RENDER_SCALE"] = $"{Scale(s)}";
+        if (Temporal)
         {
             e["PS3_SCALE_FILTER"] = "fsr";   // menus and movies, or when FSR 4 / 3.1 cannot start
-            if (FsrFolder != "" && s.Height * int.Parse(e["PS3_RENDER_SCALE"]) / 100 <= Output().H)
+            if (FsrFolder != "" && Share(s, Scale(s)) <= 1)   // a small window can be smaller than the PS3 picture
             {
                 e["FSR3_SCALE"] = "1";
                 e["FSR3_DIR"] = FsrFolder;
@@ -395,6 +446,7 @@ static class Core
         if (mods.Count > 0) e["PS3_MODS"] = string.Join(';', mods);
         var tex = mods.Select(m => Path.Combine(m, "textures")).Where(Directory.Exists).Take(4).ToList();
         if (tex.Count > 0) e["LD_TEX_PACK"] = string.Join('|', tex);
+        if (W("texture_dump") == "1") e["LD_TEX_DUMP"] = s.TextureFolder;
         e["PS3_VFS_ROOT"] = Path.Combine(Root, "work", "disc", s.Disc);
         e["PS3_HDD0_ROOT"] = Path.Combine(s.Folder, "hdd0");
         e["PS3_HDD1_ROOT"] = Path.Combine(s.Folder, "hdd1");
@@ -416,6 +468,7 @@ static class Core
     {
         foreach (var o in new[] { "hdd0", "hdd1" }) Directory.CreateDirectory(Path.Combine(s.Folder, o));
         Directory.CreateDirectory(ScreenshotsFolder);
+        if (W("texture_dump") == "1") Directory.CreateDirectory(s.TextureFolder);
         var done = Path.Combine(Root, "work", "run", s.Id, "scratch", "rsx_shader_cache_v2");   // on the first start take over the shaders of the test runs
         if (!Directory.Exists(s.ShaderFolder) && Directory.Exists(done)) CopyFolder(done, s.ShaderFolder);
         if (W("backup") == "1") BackUp(s);
@@ -462,9 +515,43 @@ static class Core
         var fresh = s.SaveFolder + ".new";
         if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
         ZipFile.ExtractToDirectory(zip, fresh);   // unpack first: a broken file leaves the old state untouched
+        Replace(s, fresh);
+    }
+    static void Replace(Game s, string fresh)
+    {
         BackUp(s, true);
         if (Directory.Exists(s.SaveFolder)) Directory.Delete(s.SaveFolder, true);
         Directory.Move(fresh, s.SaveFolder);
+    }
+
+    public static void ExportSaves(Game s, string zip)
+    {
+        File.Delete(zip + ".new"); ZipFile.CreateFromDirectory(s.SaveFolder, zip + ".new"); File.Move(zip + ".new", zip, true);
+    }
+    /// <summary>Takes over saves from a ZIP or a folder (an export, a backup or RPCS3's savedata). Saves of the same name are replaced, others stay. Returns how many.</summary>
+    public static int ImportSaves(Game s, string from)
+    {
+        var fresh = s.SaveFolder + ".new"; var unpacked = s.SaveFolder + ".zip";
+        foreach (var o in new[] { fresh, unpacked }) if (Directory.Exists(o)) Directory.Delete(o, true);
+        try
+        {
+            if (File.Exists(from)) { ZipFile.ExtractToDirectory(from, unpacked); from = unpacked; }
+            var found = Directory.GetFiles(from, "PARAM.SFO", SearchOption.AllDirectories).Select(f => Path.GetDirectoryName(f)!)
+                .Where(o => Path.GetFileName(o) is var n && n.StartsWith(s.Disc) && n.Contains(s.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count == 0) throw new InvalidDataException(T($"There is no save of {s.Name} ({s.Disc}) in it.", $"Darin ist kein Spielstand von {s.Name} ({s.Disc})."));
+            if (found.Any(o => Path.Combine(o, "PARAM.PFD") is var p && File.Exists(p) && File.ReadAllBytes(p).AsSpan().IndexOf("PFDB"u8) is >= 0 and < 8))
+                throw new InvalidDataException(T("This save comes from a real PS3 and is encrypted. It has to be decrypted first.", "Dieser Spielstand kommt von einer echten PS3 und ist verschlüsselt. Er muss erst entschlüsselt werden."));
+            if (Directory.Exists(s.SaveFolder)) CopyFolder(s.SaveFolder, fresh);
+            foreach (var o in found)
+            {
+                var target = Path.Combine(fresh, Path.GetFileName(o));
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                CopyFolder(o, target);
+            }
+            Replace(s, fresh);
+            return found.Count;
+        }
+        finally { foreach (var o in new[] { fresh, unpacked }) if (Directory.Exists(o)) Directory.Delete(o, true); }
     }
 
     // ---- Logs ----------------------------------------------------------------------------------------------------

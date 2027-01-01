@@ -100,21 +100,34 @@ index 942ea51..37daedd 100644
                     (uint32_t)(uintptr_t)buf,
                     (unsigned long long)nbytes, (unsigned long long)bytes_read);
 diff --git a/ps3kit/libs/input/cellPad.c b/ps3kit/libs/input/cellPad.c
-index 7890bd1..e04e341 100644
+index 7890bd1..1be9f62 100644
 --- a/ps3kit/libs/input/cellPad.c
 +++ b/ps3kit/libs/input/cellPad.c
-@@ -1067,6 +1067,10 @@ static void pad_gow_menu_trace(void)
+@@ -1067,6 +1067,11 @@ static void pad_gow_menu_trace(void)
      if (v != last) { printf("[cellPad] menu trace: client 0x%08X state 0x%X\n", cur, v); fflush(stdout); last = v; }
  }
  
 +/* The first pad's buttons (CELL_PAD_CTRL mask, DIGITAL1 in the low byte), for hooks outside this file. */
 +static volatile unsigned s_pad_file_mask;   /* PAD_FILE's press, so a scripted test sees the same as a player */
 +unsigned ps3_pad_buttons(void) { return s_host_state[0].buttons | s_pad_file_mask; }
++unsigned (*ps3_pad_filter)(unsigned buttons);   /* set by a game: changes the first pad's buttons before the game reads them */
 +
  static void pad_movie_skip(void)
  {
      static int on = -1; static u16 button = CELL_PAD_CTRL_CROSS;
-@@ -1503,6 +1507,7 @@ skip_inject: ;
+@@ -1394,8 +1399,9 @@ skip_inject: ;
+      * Split correctly — writing the whole value into DIGITAL1 with DIGITAL2=0
+      * left every face button (cross/circle/triangle/square, L1/L2/R1/R2) dead.
+      * (via sagemono, PR #42) */
+-    data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] = (u16)(hs->buttons & 0xFF);
+-    data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] = (u16)((hs->buttons >> 8) & 0xFF);
++    const unsigned buttons = ps3_pad_filter && hs == &s_host_state[0] ? ps3_pad_filter(hs->buttons) : hs->buttons;
++    data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] = (u16)(buttons & 0xFF);
++    data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] = (u16)((buttons >> 8) & 0xFF);
+ 
+     /* PAD_AUTOPRESS: headless bring-up input -- pulse CROSS then START every few
+      * seconds of polling so boot screens that wait for input advance without a
+@@ -1503,6 +1509,7 @@ skip_inject: ;
                    if (held_n > 0) { FILE* w = fopen(pf_path, "wb"); if (w) fclose(w); }
                }
            }
@@ -122,7 +135,7 @@ index 7890bd1..e04e341 100644
            if (held_n > 0) { held_n--;
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= (u16)(held_mask & 0xFF);
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] |= (u16)((held_mask >> 8) & 0xFF);
-@@ -1864,7 +1869,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
+@@ -1864,7 +1871,7 @@ s32 cellPadPeriphGetInfo(CellPadPeriphInfo* info_guest)
            vm_write32((unsigned long long)ea + _o, *(u32*)((char*)info + _o)); }
  
      { static int _n = 0;

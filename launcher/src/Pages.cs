@@ -22,7 +22,7 @@ sealed partial class MainWindow
             var r = Row(12, Txt(T("Saved immediately", "Wird sofort gespeichert"), 12.5, P("Muted")), MakeButton(T("Defaults", "Standardwerte"), () =>
             {
                 if (!Ask(T("Reset this page to its defaults?", "Diese Seite auf die Standardwerte zurücksetzen?"))) return;
-                foreach (var o in Options.Where(o => o.Page == s)) Values[o.Id] = o.Default;
+                foreach (var o in Options.Where(o => o.Page == s)) Values[Place(o.Id)] = o.Default;
                 if (s == "Controls") foreach (var t in Keys) { Values["key." + t.Id] = t.Keys; if (t.Pad != "") Values["pad." + t.Id] = t.Pad; }
                 SaveSettings(); BuildOptions(); Rebuild();
             }));
@@ -32,6 +32,7 @@ sealed partial class MainWindow
         var l = new StackPanel { Margin = new(0, 0, 14, 10) };
         scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = l, Focusable = false };
         Grid.SetRow(scroller, 1); g.Children.Add(scroller);
+        if (OwnPages.Contains(s)) l.Children.Add(OwnRow());
         if (s == "Graphics") PresetRow(l);
         if (s == "Controls") BuildPadPicture(l);
         foreach (var gr in Options.Where(o => o.Page == s && (o.OnlyFor(Selected) || !o.Id.StartsWith("resolution"))).GroupBy(o => o.Group))
@@ -78,17 +79,29 @@ sealed partial class MainWindow
         z.Opacity = .55; return z;
     }
 
+    FrameworkElement OwnRow()
+    {
+        var s = Selected; var own = "own." + s.Id;
+        var c = new CheckBox { IsChecked = Values[own] == "1", HorizontalAlignment = HorizontalAlignment.Left };
+        void Use(string w) { Set(own, w); Dispatcher.BeginInvoke(Rebuild); }
+        c.Checked += (_, _) => Use("1"); c.Unchecked += (_, _) => Use("0");
+        var title = T($"Separate settings for {s.Name}", $"Eigene Einstellungen für {s.Name}"); System.Windows.Automation.AutomationProperties.SetName(c, title);
+        return Line(title, Values[own] == "1" ? T("What you change under Graphics, Performance, Game and Cheats now counts for this game only. Turning this off goes back to the shared settings.", "Was du unter Grafik, Leistung, Spiel und Cheats änderst, gilt jetzt nur für dieses Spiel. Ausschalten kehrt zu den gemeinsamen Einstellungen zurück.")
+            : T("Off: all four games share the settings of these pages.", "Aus: Alle vier Spiele teilen sich die Einstellungen dieser Seiten."), c);
+    }
+
     FrameworkElement OptionRow(Option o)
     {
+        var now = o.Id.StartsWith("resolution") ? $"{Scale(Selected)}" : W(o.Id);
         var on = o.OnlyFor(Selected) && (o.Id != "window" || W("display") == "0") && (o.Id != "monitor" || Devices.Monitors.Count > 1) && (!o.Id.StartsWith("fps_") || o.Id == "fps_limit" || W("fps") == "1");
         FrameworkElement e;
         // Rebuild after a change: sizes, disabled rows and the texts on the right depend on each other.
-        void Remember(string w) { if (w == W(o.Id)) return; Set(o.Id, w); if (o.Id is "interface" or "card") BuildOptions(); Dispatcher.BeginInvoke(Rebuild); }
+        void Remember(string w) { if (w == now) return; Set(Place(o.Id), w); if (o.Id is "interface" or "card") BuildOptions(); Dispatcher.BeginInvoke(Rebuild); }
         if (o.Slider)
         {
             var number = Txt(W(o.Id) + o.Unit, 14); number.Width = 56; number.TextAlignment = TextAlignment.Right;
             var r = new Slider { Maximum = o.Max, TickFrequency = o.Step, IsSnapToTickEnabled = true, SmallChange = o.Step, LargeChange = o.Step * 2, Value = int.Parse(W(o.Id)) };
-            r.ValueChanged += (_, _) => { number.Text = $"{(int)r.Value}{o.Unit}"; Values[o.Id] = $"{(int)r.Value}"; };
+            r.ValueChanged += (_, _) => { number.Text = $"{(int)r.Value}{o.Unit}"; Values[Place(o.Id)] = $"{(int)r.Value}"; };
             r.LostMouseCapture += (_, _) => SaveSettings(); r.LostKeyboardFocus += (_, _) => SaveSettings(); r.Unloaded += (_, _) => SaveSettings();
             var d = new DockPanel(); DockPanel.SetDock(number, Dock.Right); d.Children.Add(number); d.Children.Add(r); e = d;
         }
@@ -103,28 +116,30 @@ sealed partial class MainWindow
             if (o.Id == "window" && W("display") == "1")   // greyed out: show what is used instead of the window's size
                 c.Items.Add(new ComboBoxItem { Content = $"{Output().B} × {Output().H}  ({T("full screen", "Vollbild")})", Tag = W(o.Id), IsSelected = true });
             else foreach (var (w, t, why) in o.Choices!(Selected))
-                c.Items.Add(new ComboBoxItem { Content = why == null ? t : $"{t}  ({why})", Tag = w, IsEnabled = why == null, IsSelected = w == W(o.Id) });
+                c.Items.Add(new ComboBoxItem { Content = why == null ? t : $"{t}  ({why})", Tag = w, IsEnabled = why == null, IsSelected = w == now });
             c.SelectionChanged += (_, _) => { if (c.SelectedItem is ComboBoxItem i) Remember((string)i.Tag); }; e = c;
         }
         System.Windows.Automation.AutomationProperties.SetName(e is DockPanel p ? p.Children[1] : e, o.Title);
         e.IsEnabled = on;
-        return Line(o.Title, string.Join(" ", new[] { o.Hint, o.OriginalHint(Selected), o.Id == "scaling" ? FsrUsed() : "" }.Where(x => x != "")), e);
+        return Line(o.Title, string.Join(" ", new[] { o.Hint, o.OriginalHint(Selected), o.Id == "scaling" ? FsrUsed() : o.Id.StartsWith("resolution") ? Drawing() : "" }.Where(x => x != "")), e);
     }
 
     // ---- Graphics ------------------------------------------------------------------------------------------------
     void PresetRow(Panel l)
     {
         Heading(l, T("Presets", "Schnellwahl"));
+        var best = Recommended(); var text = ""; var i = 0;
         var r = new WrapPanel { Margin = new(0, 6, 0, 0) };
-        foreach (var (name, values) in Presets)
+        foreach (var (name, what, values) in Presets())
         {
             var on = values.All(w => W(w.Key) == w.Value);
-            var k = MakeButton(name == "Quality" ? T("Quality", "Qualität") : name, () => { foreach (var (i, w) in values) Values[i] = w; SaveSettings(); Rebuild(); });
-            if (on) { k.BorderBrush = P("RedLight"); k.Foreground = P("RedLight"); }
-            r.Children.Add(Inset(k, 0, 0, 8, 4));
+            var k = MakeButton(name + (i == best ? T(" (recommended)", " (empfohlen)") : ""), () => { foreach (var (id, w) in values) Values[Place(id)] = w; SaveSettings(); Rebuild(); });
+            k.ToolTip = what;
+            if (on) { k.BorderBrush = P("RedLight"); k.Foreground = P("RedLight"); text = what; }
+            r.Children.Add(Inset(k, 0, 0, 8, 4)); i++;
         }
         l.Children.Add(r);
-        l.Children.Add(Inset(Txt(T("Sets resolution, upscaling, anti-aliasing and sharpness together.", "Stellt Auflösung, Hochskalierung, Kantenglättung und Schärfe zusammen ein."), 12.5, P("Muted")), 0, 4));
+        l.Children.Add(Inset(Txt((text == "" ? T("Your own mix.", "Deine eigene Mischung.") : text) + T(" A preset sets upscaler, step, anti-aliasing, filtering and sharpness for your monitor.", " Die Schnellwahl stellt Upscaler, Stufe, Kantenglättung, Filterung und Schärfe passend zu deinem Monitor ein."), 12.5, P("Muted")), 0, 4));
     }
     static void GraphicsExtra(Panel l)
     {
@@ -169,6 +184,23 @@ sealed partial class MainWindow
             });
             k.HorizontalAlignment = HorizontalAlignment.Right; k.IsEnabled = gameProcess == null; l.Children.Add(k);
         }
+        void Import(string from)
+        {
+            try { Tell(T($"Saves taken over: {ImportSaves(s, from)}. The old state is in the backups.", $"Übernommene Spielstände: {ImportSaves(s, from)}. Der alte Stand liegt in den Sicherungen.")); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { Tell(e.Message); }
+            Rebuild();
+        }
+        var export = MakeButton(T("Export", "Exportieren"), () =>
+        {
+            var d = new Microsoft.Win32.SaveFileDialog { Filter = "ZIP|*.zip", FileName = $"{s.Id}-saves_{Timestamp()}.zip" };
+            if (d.ShowDialog(this) == true) { ExportSaves(s, d.FileName); Tell(T("Saved: ", "Gespeichert: ") + d.FileName); }
+        });
+        export.IsEnabled = Saves(s) > 0;
+        var zip = MakeButton(T("Import ZIP", "ZIP importieren"), () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "ZIP|*.zip" }; if (d.ShowDialog(this) == true) Import(d.FileName); });
+        var folder = MakeButton(T("Import folder", "Ordner importieren"), () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog(this) == true) Import(d.FolderName); });
+        zip.IsEnabled = folder.IsEnabled = gameProcess == null;
+        l.Children.Add(Line(T("Take saves with you", "Spielstände mitnehmen"), T("Saves are inside the launcher's folder: export them before you delete it or move to another PC. Importing also takes RPCS3's savedata folder (not tested yet).", "Spielstände liegen im Ordner des Launchers: vor dem Löschen oder einem PC-Wechsel exportieren. Importieren geht auch mit dem Ordner savedata von RPCS3 (noch nicht getestet)."),
+            Row(8, export, zip, folder), double.NaN));
         Heading(l, T("Screenshots", "Bildschirmfotos"));
         var o = MakeButton(T("Open folder", "Ordner öffnen"), () => OpenFolder(ScreenshotsFolder)); o.HorizontalAlignment = HorizontalAlignment.Left;
         l.Children.Add(Line(T("F12 in the game", "F12 im Spiel"), T("Saves the picture as a PNG.", "Speichert das Bild als PNG."), o));
@@ -340,8 +372,13 @@ sealed partial class MainWindow
             var d = new DockPanel(); var right = Row(6, Slide("↑", -1), Slide("↓", 1), skip); DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); d.Children.Add(Row(12, c, Txt(m, 14.5)));
             l.Children.Add(new Border { Background = P("Card"), CornerRadius = new(5), Padding = new(12, 8, 10, 8), Margin = new(0, 0, 0, 6), Child = d });
         }
+        Heading(l, T("Where to get mods", "Woher Mods kommen"));
+        l.Children.Add(Txt(T("We do not know of any finished mods for these PS3 versions yet. Mods for the PS2, PSP or PC games do not fit, because their files and texture names are different.", "Fertige Mods für diese PS3-Fassungen kennen wir noch keine. Mods für die Spiele auf PS2, PSP oder PC passen nicht, weil Dateien und Texturnamen dort anders sind."), 13.5, P("Muted")));
         Heading(l, T("How a mod is built", "So ist eine Mod aufgebaut"));
         l.Children.Add(Txt(T("Files are placed as in the game's USRDIR folder. New textures go in a “textures” subfolder as PNG or DDS.", "Dateien liegen wie im Ordner USRDIR des Spiels. Neue Texturen kommen in einen Unterordner „textures“ als PNG oder DDS."), 13.5, P("Muted")));
+        l.Children.Add(OptionRow(Options.First(o => o.Id == "texture_dump")));
+        var pictures = MakeButton(T("Open folder", "Ordner öffnen"), () => OpenFolder(s.TextureFolder)); pictures.HorizontalAlignment = HorizontalAlignment.Left;
+        l.Children.Add(Line(T("Make your own textures", "Eigene Texturen machen"), T("1. Turn on saving and play the spot. 2. Edit a saved picture, larger is fine, but keep its file name. 3. Put it into a folder “textures”, zip that folder and add it above. The saved pictures belong to the game: share only your own.", "1. Speichern einschalten und die Stelle spielen. 2. Ein gespeichertes Bild bearbeiten, größer ist erlaubt, der Dateiname bleibt. 3. In einen Ordner „textures“ legen, den Ordner als ZIP packen und oben hinzufügen. Die gespeicherten Bilder gehören zum Spiel: nur eigene weitergeben."), pictures));
     }
     void AddMod(string[] files)
     {

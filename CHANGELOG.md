@@ -1,5 +1,28 @@
 # Changelog
 
+## Next version
+
+After this update the games have to be built again once. The launcher offers it. Settings, saves and mods stay.
+
+### New
+
+- **Settings for a single game.** A switch on the pages Graphics, Performance, Game and Cheats: turn it on, and what you change there counts for the chosen game only. Off, all four games share their settings as before.
+- **Hold instead of mash** (page Game). When the game wants a button pressed quickly, holding it is enough.
+- **Take your saves with you.** Export them as a ZIP file and import them again, also from a folder. Saves from RPCS3 should fit, but nobody has tested it yet.
+- **Save the game's textures** (page Mods) as PNG files while you play, with a short guide to making your own.
+
+### Improved
+
+- **The graphics page says what really happens.** You choose the upscaler and a step such as Performance or Native, and read below what is drawn and what is shown: “Draws 1280 × 720, shows 3840 × 2160”. Only steps that fit your monitor are offered.
+- **New presets: Original, Fast, Balanced, Best picture.** They fit your monitor, say what they do, and one of them is recommended for your graphics card.
+- Frame rate, priority and texture memory say which value we recommend.
+- The mods page explains where mods come from, and why those for PS2, PSP and PC do not fit.
+
+### Fixed
+
+- **God of War 1: button mashing above 60 FPS.** The bar emptied twice as fast at 120 FPS and four times as fast at 240. The other three games never had this error.
+- The preset “Quality” turned FSR 4 and 3.1 off on a Full HD monitor, and was the same as “4K” in Chains of Olympus and Ghost of Sparta.
+
 ## 0.4.3
 
 Ready for [RecompLauncher](https://recomplauncher.com).
