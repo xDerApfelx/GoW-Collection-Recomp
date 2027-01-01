@@ -141,6 +141,8 @@ class Setup(unittest.TestCase):
         self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCES01741', 'God of War: Ascension (EU)')}), 'God of War: Ascension (EU) (BCES01741', 'needs God of War Collection')
         self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': b'\x9a' * 200}), 'decrypted')
         self.refused(self.image({**DISC, 'PS3_GAME/USRDIR/GOW2.self': b'\x9a' * 5000}), 'still encrypted')
+        updated = b'SCE\0' + bytes(0x24) + struct.pack('>Q', 0x70) + bytes(0x40) + struct.pack('>QII', 0, 0, 8) + bytes(5000)
+        self.refused(self.image({**DISC, 'PS3_GAME/USRDIR/GOW2.self': updated}), 'update is mixed', 'GOW2.self')
         (self.dir / 'other.iso').write_bytes(os.urandom(100000))
         self.refused(self.dir / 'other.iso', 'not an ISO')
 

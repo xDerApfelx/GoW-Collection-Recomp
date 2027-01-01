@@ -3,6 +3,7 @@
 ## Next version
 
 - **PS2 and PSP copies get a clear answer.** The launcher now says that only the two PS3 collections work.
+- **Copies with the PS3 update mixed in are noticed at once.** Until now the setup only stopped after loading its tools. An update installed in RPCS3 or on a PS3 never was a problem.
 - **Safety check for the project.** Nothing is built or published while a key, personal data or a game file is in a commit.
 
 ## 0.4.1

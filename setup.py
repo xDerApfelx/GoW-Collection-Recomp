@@ -407,8 +407,13 @@ def identify(path):
         name = 'PS3_GAME/USRDIR/' + g['self']
         if not source.has(name):
             raise SetupError(T(f'{g["self"]} is missing in {path.name}.', f'{g["self"]} fehlt in {path.name}.'))
-        if source.open(name)[:4] not in (b'SCE\0', b'\x7fELF'):
+        program = source.open(name)
+        if program[:4] not in (b'SCE\0', b'\x7fELF'):
             raise SetupError(T(f'{path.name} is still encrypted. Decrypt the ISO first (.dec.iso), see README.', f'{path.name} ist noch verschlüsselt. Die ISO erst entschlüsseln (.dec.iso), siehe README.'))
+        kind = int.from_bytes(program[0x28:0x30], 'big') + 12
+        if program[:4] == b'SCE\0' and program[kind:kind + 4] == b'\0\0\0\x08':   # from the PlayStation Store, as updates are
+            raise SetupError(T(f'In {path.name}, the PS3 update is mixed into the disc: {g["self"]} was replaced. Choose a copy without the update (version 01.00). An update installed in RPCS3 or on a PS3 does not matter, as it lies in a folder of its own.',
+                               f'In {path.name} ist das PS3-Update in die Disc gemischt: {g["self"]} wurde ersetzt. Wähle eine Kopie ohne Update (Version 01.00). Ein in RPCS3 oder auf der PS3 installiertes Update stört nicht, denn es liegt in einem eigenen Ordner.'))
     return source, disc
 
 

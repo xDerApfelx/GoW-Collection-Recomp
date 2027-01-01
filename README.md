@@ -107,7 +107,10 @@ be added. Single games from the PSN (`.pkg`) cannot be chosen yet.
 You do not need it, and the launcher does not use it. Sony's update for God of War Collection (BCES00791) adds Remote Play for
 the PlayStation Vita and two logos at the start. We compared its programs with those on the disc: about 95 % of the code is
 the same, and the only PS3 functions it uses in addition are those that look for the update itself. We found no sign of better
-graphics or speed. Choose a copy without the update mixed in. Volume II has no update.
+graphics or speed. Volume II has no update.
+
+Did you install the update in RPCS3 or on a PS3? That does not matter: it lies in a folder of its own, and your disc copy stays
+as it was. Only a copy with the update mixed into the disc folder cannot be used. The launcher notices that and says so.
 
 ## Setup
 
