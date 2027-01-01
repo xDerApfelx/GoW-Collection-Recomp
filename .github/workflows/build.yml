@@ -1,4 +1,5 @@
 # Builds and tests the package with every change. A tag such as v0.3.0 also publishes it; the launchers then offer it.
+# A tag with an ending such as v0.5.0-preview1 becomes a preview: only in the launcher's list of versions, never offered as an update.
 name: Build
 on:
   push:
@@ -52,6 +53,20 @@ jobs:
           if ($p.ExitCode) { exit 1 }
           Start-Process '.\God of War Collection.exe' '--pictures', "$env:RUNNER_TEMP\pages" -Wait   # opens every page
           if ((Get-ChildItem "$env:RUNNER_TEMP/pages" -Filter *.png).Count -lt 10) { throw 'Not every page opens.' }
+      - name: Update from the last release and go back, as the launcher does
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'GoW-*.zip' --dir "$env:RUNNER_TEMP/last"
+          $last = (Get-Item "$env:RUNNER_TEMP/last/*.zip").FullName; $new = (Get-Item build/release/GoW-*.zip).FullName
+          Expand-Archive $last "$env:RUNNER_TEMP/change"
+          $folder = (Get-ChildItem "$env:RUNNER_TEMP/change").FullName
+          $exe = (Get-Item "$env:PLAYER/God of War Collection.exe").FullName
+          foreach ($zip in $new, $last) {
+            $p = Start-Process $exe '--change', "`"$zip`"", "`"$folder`"", change.txt -PassThru -Wait
+            Get-Content change.txt
+            if ($p.ExitCode) { throw 'Changing the version failed.' }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: package
@@ -68,7 +83,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: package
-      - run: gh release create "$GITHUB_REF_NAME" GoW-*.zip --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+      - run: gh release create "$GITHUB_REF_NAME" GoW-*.zip --verify-tag $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease) --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

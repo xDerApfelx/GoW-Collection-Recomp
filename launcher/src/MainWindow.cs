@@ -17,7 +17,11 @@ namespace Gow;
 sealed partial class MainWindow : Window
 {
     public static readonly string[] Pages = ["Home", "Graphics", "Performance", "Game", "Cheats", "Controls", "Trophies", "Mods", "Support", "Launcher"];
-    static string PageName(string s) => English ? s : s switch { "Home" => "Start", "Graphics" => "Grafik", "Performance" => "Leistung", "Game" => "Spiel", "Controls" => "Steuerung", "Trophies" => "Trophäen", "Support" => "Hilfe", "Setup" => "Einrichtung", _ => s };
+    static string PageName(string s) => s switch
+    {
+        "Home" => T("Home", "Start"), "Graphics" => T("Graphics", "Grafik"), "Performance" => T("Performance", "Leistung"), "Game" => T("Game", "Spiel"), "Controls" => T("Controls", "Steuerung"),
+        "Trophies" => T("Trophies", "Trophäen"), "Support" => T("Support", "Hilfe"), "Setup" => T("Setup", "Einrichtung"), "Versions" => T("Versions", "Versionen"), _ => s
+    };
 
     static readonly FontFamily Cinzel = new(new Uri("pack://application:,,,/God of War Collection;component/"), "./#Cinzel");
     static Brush P(string n) => (Brush)Application.Current.Resources[n];
@@ -53,7 +57,7 @@ sealed partial class MainWindow : Window
         ShowPage("Home");
         timer.Start();
         Loaded += async (_, _) => { if (await LoadCovers()) Rebuild(); };
-        Loaded += async (_, _) => { Update.CleanUp(Root); if (W("updates") == "1") { await Update.Check(); if (Update.Newer != null || page == "Launcher") Rebuild(); } };
+        Loaded += async (_, _) => { Update.CleanUp(Root); if (W("updates") == "1") { await Update.Check(); if (Update.Newer != null || page is "Launcher" or "Versions") Rebuild(); } };
     }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int a, ref int w, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint FindWindowW(string? k, string t);
@@ -129,7 +133,7 @@ sealed partial class MainWindow : Window
         if (s == "Home") content.Children.Add(HomePage());
         else
         {
-            var wide = s is "Controls" or "Trophies" or "Mods" or "Support" or "Setup";
+            var wide = s is "Controls" or "Trophies" or "Mods" or "Support" or "Setup" or "Versions";
             content.ColumnDefinitions.Add(new() { Width = new(wide ? 780 : 670) }); content.ColumnDefinitions.Add(new());
             content.Children.Add(new Border { Background = P("Panel"), BorderBrush = P("Red"), BorderThickness = new(0, 0, 1, 0), Child = SettingsPage(s) });
             var r = RightSide(wide); Grid.SetColumn(r, 1); content.Children.Add(r);
@@ -203,9 +207,14 @@ sealed partial class MainWindow : Window
     /// <summary>Top right: version and language.</summary>
     FrameworkElement TopRight()
     {
-        var language = MakeButton(English ? "English" : "Deutsch", () => { Set("interface", English ? "de" : "en"); BuildOptions(); Rebuild(); });
-        language.ToolTip = T("Switch the launcher's language", "Sprache des Launchers wechseln");
-        var version = MakeButton(Update.Newer is { } u ? T($"Update to {u.Version}", $"Update auf {u.Version}") : "Version " + Core.Version, () => ShowPage("Launcher"), Update.Newer != null);
+        var language = MakeButton(Languages.Now.Name + "  ▾", () => { });
+        var list = new StackPanel { Width = 150 };
+        var menu = new System.Windows.Controls.Primitives.Popup { PlacementTarget = language, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, Child = new Border { Background = P("Panel"), BorderBrush = P("Red"), BorderThickness = new(1), Child = list } };
+        foreach (var l in Languages.All) list.Children.Add(MakeButton(l.Name, () => { menu.IsOpen = false; Set("interface", l.Id); BuildOptions(); Rebuild(); }, l == Languages.Now));
+        language.Click += (_, _) => menu.IsOpen = true;
+        language.ToolTip = T("Choose the launcher's language", "Sprache des Launchers wählen");
+        var version = MakeButton(Update.Newer is { } u ? T($"Update to {u.Version}", $"Update auf {u.Version}") : "Version " + Core.Version, () => ShowPage("Versions"), Update.Newer != null);
+        version.ToolTip = T("All versions: update, try a preview, or go back", "Alle Versionen: aktualisieren, eine Vorschau ausprobieren oder zurückgehen");
         foreach (var k in new[] { language, version }) { k.Padding = new(10, 3, 10, 4); k.FontSize = 12.5; }
         var r = Row(8, version, language); r.HorizontalAlignment = HorizontalAlignment.Right; r.VerticalAlignment = VerticalAlignment.Top;
         return r;
@@ -274,8 +283,8 @@ sealed partial class MainWindow : Window
         Set("time." + s.Id, $"{long.Parse(Values["time." + s.Id]) + sek}");
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate(); Rebuild();
-        var how = Ending(s, code, sek);
-        if (code != 0 && code != -1) if (Ask(T($"{s.Name} {how} (code 0x{code:X8}).\n\nThe log is saved. Open the support page?", $"{s.Name} wurde unerwartet beendet (Code 0x{code:X8}).\n\nDas Protokoll ist gespeichert. Jetzt zur Hilfe-Seite?"))) ShowPage("Support");
+        Ending(s, code, sek);
+        if (code != 0 && code != -1) if (Ask(T($"{s.Name} ended unexpectedly (code 0x{code:X8}).\n\nThe log is saved. Open the support page?", $"{s.Name} wurde unerwartet beendet (Code 0x{code:X8}).\n\nDas Protokoll ist gespeichert. Jetzt zur Hilfe-Seite?"))) ShowPage("Support");
     }
 
     // ---- Ticks: sparks, controller, running game -----------------------------------------------------------------

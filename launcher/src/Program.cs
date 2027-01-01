@@ -12,6 +12,7 @@ static class Program
         try
         {
             if (a is ["--test", var target]) { File.WriteAllText(target, SelfTest.All(out var good)); return good ? 0 : 1; }
+            if (a is ["--change", var zip, var into, var said]) { File.WriteAllText(said, SelfTest.Change(zip, into, out var right)); return right ? 0 : 1; }   // for build.yml
             if (a is ["--echo"]) { Console.Out.WriteLine("to stdout"); Console.Error.WriteLine("to stderr"); return 0; }   // for --test
             if (a is ["--start", var id, .. var more])   // Direct start, for a shortcut for example: --start gow1 [setting=value ...], for this start only
             {
@@ -64,7 +65,7 @@ static class Program
             var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b));
             using var s = File.Create(Path.Combine(folder, name + ".png")); p.Save(s);
         }
-        foreach (var s in MainWindow.Pages.Append("Setup"))
+        foreach (var s in MainWindow.Pages.Append("Setup").Append("Versions"))
         {
             f.ShowPage(s); Snap(s);
             if (f.ScrollTo(100000)) Snap(s + "_bottom");

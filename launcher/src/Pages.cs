@@ -52,6 +52,7 @@ sealed partial class MainWindow
             case "Support": SupportPage(l); break;
             case "Launcher": LauncherExtra(l); break;
             case "Setup": SetupPage(l); break;
+            case "Versions": VersionPage(l); break;
         }
         return g;
     }
@@ -517,6 +518,50 @@ sealed partial class MainWindow
     }
 
     // ---- Launcher ------------------------------------------------------------------------------------------------
+    /// <summary>Installs a release, newer or older, or opens its page where that is not possible.</summary>
+    Button InstallButton(Update.Release r, bool red)
+    {
+        Button? go = null;
+        var older = Update.Older(r);
+        return go = MakeButton(!Update.CanInstall(r, Root) ? T("Open the download page", "Download-Seite öffnen") : older ? T($"Go back to {r.Name}", $"Zurück zu {r.Name}") : T($"Install {r.Name} ({r.Package!.Value.Size >> 20} MB)", $"{r.Name} installieren ({r.Package!.Value.Size >> 20} MB)"), async () =>
+        {
+            if (!Update.CanInstall(r, Root)) { Update.Open(r.Link); return; }
+            if (gameProcess != null) { Tell(T("Please quit the game first.", "Bitte erst das Spiel beenden.")); return; }
+            if (setup != null) { Tell(T("The setup is still running. Please wait until it is done.", "Die Einrichtung läuft noch. Bitte warte, bis sie fertig ist.")); return; }
+            if (older && !Ask(T($"Go back to version {r.Name}?\n\nSaves, settings and mods stay. The games have to be built again afterwards, which takes a few minutes each. You can return to version {Core.Version} the same way.",
+                $"Zurück zu Version {r.Name}?\n\nSpielstände, Einstellungen und Mods bleiben. Die Spiele müssen danach neu gebaut werden, das dauert je einige Minuten. Zu Version {Core.Version} kommst du genauso wieder zurück."))) return;
+            if (r.Preview && !Ask(T($"{r.Name} is a preview: new things to try, not fully tested yet.\n\nYour saves are backed up first, and you can go back at any time. Install it?",
+                $"{r.Name} ist eine Vorschau: Neues zum Ausprobieren, noch nicht fertig getestet.\n\nVorher werden deine Spielstände gesichert, und du kannst jederzeit zurück. Installieren?"))) return;
+            go!.IsEnabled = false;
+            try
+            {
+                foreach (var s in Games) BackUp(s);
+                if (File.Exists(SettingsFile)) File.Copy(SettingsFile, Path.Combine(Root, "launcher", $"settings.before-{r.Name}.json"), true);
+                await Update.Install(r, Root, n => Dispatcher.BeginInvoke(() => go.Content = $"{n} %"));
+            }
+            catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { Tell(e.Message); Rebuild(); return; }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Root, "God of War Collection.exe"), "--updated") { WorkingDirectory = Root }); Close();
+        }, red);
+    }
+
+    // ---- Versions (reached from the version number at the top right) ---------------------------------------------
+    void VersionPage(Panel l)
+    {
+        l.Children.Add(Txt(T($"Installed: {Core.Version}", $"Installiert: {Core.Version}"), 16));
+        l.Children.Add(Inset(Txt(T("Updates, previews that are not fully tested yet, and every older version. Saves, settings and mods stay with every change, and a backup of your saves is made first.",
+            "Updates, noch nicht fertig getestete Vorschauen und jede ältere Version. Spielstände, Einstellungen und Mods bleiben bei jedem Wechsel, und vorher werden deine Spielstände gesichert."), 13, P("Muted")), 0, 4, 0, 8));
+        if (Update.Managed) { l.Children.Add(Txt(T("RecompLauncher installs the versions of this program. Choose one there.", "RecompLauncher installiert die Versionen dieses Programms. Wähle sie dort."), 13)); return; }
+        l.Children.Add(Inset(Row(8, MakeButton(T("Check now", "Jetzt suchen"), async () => { await Update.Check(); if (page == "Versions") Rebuild(); }), MakeButton("GitHub", () => Update.Open(Update.Page)), Txt(Update.State, 12.5, P("Muted"))), 0, 0, 0, 8));
+        foreach (var r in Update.All)
+        {
+            var here = r.Name == Core.Version;
+            var mark = here ? T("Installed", "Installiert") : r.Preview ? T("Preview", "Vorschau") : r == Update.All.FirstOrDefault(x => !x.Preview) ? T("Latest", "Neueste") : "";
+            FrameworkElement right = here ? Txt("✓", 16, P("Gold")) : InstallButton(r, r == Update.Newer);
+            l.Children.Add(Line($"{r.Name}{(mark == "" ? "" : "  ·  " + mark)}", r.Date == default ? "" : r.Date.ToLocalTime().ToString("d"), right, double.NaN));
+            if (r.Notes.Trim() != "") l.Children.Add(Inset(new Expander { Header = Txt(T("What changed", "Was sich geändert hat"), 12.5, P("Muted")), Foreground = P("Muted"), Content = Inset(Txt(r.Notes.Trim(), 12.5, P("Muted")), 20, 4, 0, 6) }, 0, 0, 0, 8));
+        }
+    }
+
     void LauncherExtra(Panel l)
     {
         Button K(string t, Action f) { var k = MakeButton(t, f); k.HorizontalAlignment = HorizontalAlignment.Left; return k; }
@@ -528,21 +573,11 @@ sealed partial class MainWindow
             Tell(T("The shortcut is on the desktop.", "Die Verknüpfung liegt auf dem Desktop."));
         }
         Heading(l, "Updates");
-        l.Children.Add(Inset(Row(8, K(T("Check now", "Jetzt suchen"), async () => { await Update.Check(); Rebuild(); }), K(T("All versions", "Alle Versionen"), () => Update.Open(Update.Page)), Txt(Update.State, 12.5, P("Muted"))), 0, 6, 0, 0));
+        l.Children.Add(Inset(Row(8, K(T("Check now", "Jetzt suchen"), async () => { await Update.Check(); Rebuild(); }), K(T("All versions", "Alle Versionen"), () => ShowPage("Versions")), Txt(Update.State, 12.5, P("Muted"))), 0, 6, 0, 0));
         if (Update.Newer is { } r)
         {
             l.Children.Add(Inset(Txt(r.Title, 16), 0, 12)); l.Children.Add(Inset(Txt(r.Notes.Trim(), 13, P("Muted")), 0, 2, 0, 8));
-            Button? go = null;
-            go = MakeButton(!Update.CanInstall(r, Root) ? T("Open the download page", "Download-Seite öffnen") : T($"Install {r.Version} ({r.Package!.Value.Size >> 20} MB)", $"{r.Version} installieren ({r.Package!.Value.Size >> 20} MB)"), async () =>
-            {
-                if (!Update.CanInstall(r, Root)) { Update.Open(r.Link); return; }
-                if (gameProcess != null) { Tell(T("Please quit the game first.", "Bitte erst das Spiel beenden.")); return; }
-                if (setup != null) { Tell(T("The setup is still running. Please wait until it is done.", "Die Einrichtung läuft noch. Bitte warte, bis sie fertig ist.")); return; }
-                go!.IsEnabled = false;
-                try { await Update.Install(r, Root, n => Dispatcher.BeginInvoke(() => go.Content = $"{n} %")); }
-                catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { Tell(e.Message); Rebuild(); return; }
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Root, "God of War Collection.exe"), "--updated") { WorkingDirectory = Root }); Close();
-            }, true);
+            var go = InstallButton(r, true);
             go.HorizontalAlignment = HorizontalAlignment.Left; l.Children.Add(go);
         }
         Heading(l, T("Tools", "Werkzeuge"));

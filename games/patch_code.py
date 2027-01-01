@@ -54,21 +54,45 @@ GAMES = {
     + fov("ctx->lr = 0x0030A2A4; func_00020670(ctx);", "ctx->fpr[1] = gow_fov_degrees(ctx->fpr[1]); ctx->lr = 0x0030A2A4; func_00020670(ctx);"),
 }
 
-files = list((pathlib.Path(__file__).parent / sys.argv[1] / "src").glob("ppu_recomp_*.cpp"))
-for old, new in GAMES.get(sys.argv[1], []):
-    hits = 0
-    for file in files:
-        text = file.read_text("utf-8")
-        if new in text:
-            hits += 1
-        elif old in text:
-            if text.count(old) != 1:
-                sys.exit(f"{file.name}: place found more than once")
-            text = text.replace(old, new)
-            for head in (k for k in (HEAD, HEAD2, HEAD3) if k not in text):
-                i = text.index("\nvoid func_")
-                text = text[:i] + "\n" + head + text[i:]
+HEADS = (HEAD, HEAD2, HEAD3)
+
+
+def original(file, changes):
+    """The code as the translator wrote it. Every version starts from that, so changes may be altered or dropped later."""
+    kept = file.with_suffix(".orig")
+    if kept.exists():
+        return kept.read_text("utf-8")
+    text = file.read_text("utf-8")   # not changed yet, or by version 0.4.3 or older, which kept no original: taken back here
+    for old, new in reversed(changes):
+        text = text.replace(new, old)
+    for head in HEADS:
+        text = text.replace("\n" + head, "")
+    return text
+
+
+def main(src, changes):
+    files = {file: original(file, changes) for file in sorted(src.glob("ppu_recomp_*.cpp"))}
+    if any("gow_" in text for text in files.values()):   # changed by a version this one knows nothing about
+        (src / "translated").unlink(missing_ok=True)
+        sys.exit("The translated code comes from another version. Start the setup again, it translates the game anew.")
+    results = dict(files)
+    for old, new in changes:
+        hits = [file for file, text in files.items() if old in text]
+        if len(hits) != 1 or files[hits[0]].count(old) != 1:
+            sys.exit(f"{src.parent.name}: place found {sum(t.count(old) for t in files.values())} times instead of once: {old[:80]}")
+        results[hits[0]] = results[hits[0]].replace(old, new)
+    for file, text in results.items():
+        kept = file.with_suffix(".orig")
+        if text == files[file]:
+            kept.unlink(missing_ok=True)
+        else:
+            i = text.index("\nvoid func_")
+            text = text[:i] + "".join("\n" + head for head in HEADS) + text[i:]
+            if not kept.exists():
+                kept.write_text(files[file], "utf-8", newline="\n")
+        if file.read_text("utf-8") != text:   # an unchanged file keeps its date and is not compiled again
             file.write_text(text, "utf-8", newline="\n")
-            hits += 1
-    if hits != 1:
-        sys.exit(f"{sys.argv[1]}: place found {hits} times instead of once")
+
+
+if __name__ == "__main__":
+    main(pathlib.Path(__file__).parent / sys.argv[1] / "src", GAMES.get(sys.argv[1], []))

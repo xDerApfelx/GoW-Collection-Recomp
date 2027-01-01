@@ -95,6 +95,8 @@ def main(game, only_spu=False):
     run(KIT / 'ppu_loader.py', elf, '-o', str(work) + '/')
     run(KIT / 'find_functions.py', elf, '--seed-json', work / f'{name}.functions.json', '--output', work / 'functions.json')
     toc = json.loads((work / f'{name}.loader.json').read_text())['module_toc']
+    for p in src.glob('ppu_recomp*'):   # with the .orig files of patch_code.py: nothing of an older translation stays
+        p.unlink()
     run(KIT / 'ppu_lifter.py', elf, '--functions', work / 'functions.json', '--hle-stubs', work / f'{name}.imports.json',
         '--toc', toc, '--code-end', hex(code_end(d)), '--chunk-lines', 150000, '-j', min(12, os.cpu_count()), '-o', src)
     lift_spu(game, elf, d, work, spu)

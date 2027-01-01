@@ -6,6 +6,25 @@ namespace Gow;
 
 static class SelfTest
 {
+    /// <summary>Changes the installation in a folder to another package and compares: every file of the package, and nothing else of the program.</summary>
+    public static string Change(string zip, string root, out bool good)
+    {
+        var tmp = Path.Combine(root, "update"); Directory.CreateDirectory(tmp); var copy = Path.Combine(tmp, "package.zip"); File.Copy(zip, copy);
+        Directory.CreateDirectory(Path.Combine(root, "saves", "gow1")); File.WriteAllText(Path.Combine(root, "saves", "gow1", "mine"), "mine");
+        try { Update.Put(copy, root, Update.Number(System.Text.RegularExpressions.Regex.Match(Path.GetFileName(zip), @"\d+\.\d+\.\d+").Value) < Update.Number(Core.Version)); } finally { Directory.Delete(tmp, true); }
+        Update.CleanUp(root);
+        using var z = ZipFile.OpenRead(zip); var wrong = new List<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in z.Entries.Where(e => e.Name != ""))
+        {
+            var name = e.FullName[(e.FullName.IndexOf('/') + 1)..]; names.Add(name);
+            using var s = e.Open(); var b = new MemoryStream(); s.CopyTo(b); var f = Path.Combine(root, name);
+            if (!File.Exists(f) || !File.ReadAllBytes(f).AsSpan().SequenceEqual(b.ToArray())) wrong.Add("differs: " + name);
+        }
+        wrong.AddRange(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(n => !names.Contains(n) && !Update.Yours(n)).Select(n => "left over: " + n));
+        good = wrong.Count == 0 && File.ReadAllText(Path.Combine(root, "saves", "gow1", "mine")) == "mine";
+        return $"{Path.GetFileName(zip)}: {names.Count} files, {(good ? "ok" : "ERROR")}\r\n{string.Join("\r\n", wrong)}";
+    }
+
     public static string All(out bool good)
     {
         var b = new StringBuilder(); var ok = true;
@@ -28,6 +47,13 @@ static class SelfTest
                 File.WriteAllText(Core.SettingsFile, """{"aniso":"99","sharpness":"abc","scaling":"dlss","smoothing":"1","game":"gow9","pad.cross":"zz","vsync":0}"""); Core.LoadSettings();
                 P("Broken values are replaced", Core.W("aniso") == "16" && Core.W("sharpness") == "60" && Core.W("scaling") == "fsr" && Core.W("smoothing") == "high" && Core.Selected.Id == "gow1" && Core.Values["pad.cross"] == "a");
                 File.WriteAllText(Core.SettingsFile, "{broken"); Core.LoadSettings(); P("Broken file", Core.W("aniso") == "16");
+                File.WriteAllText(Core.SettingsFile, """{"aniso":"4","from_a_newer_version":"7","gow1.from_a_newer_version":"8","gow1.aniso":"99"}"""); Core.LoadSettings(); Core.Set("aniso", "8"); Core.LoadSettings();
+                P("Settings of a newer version stay in the file", Core.Values.GetValueOrDefault("from_a_newer_version") == "7" && Core.Values.GetValueOrDefault("gow1.from_a_newer_version") == "8" && !Core.Values.ContainsKey("gow1.aniso") && Core.W("aniso") == "8");
+                var x = 5; Core.Values["interface"] = "de"; P("German", Core.T($"{x} of {x + 1:00}", $"{x} von {x + 1:00}") == "5 von 06");
+                Core.Values["interface"] = "xx"; P("An unknown language is English", Core.T($"{x} of {x + 1:00}", $"{x} von {x + 1:00}") == "5 of 06");
+                P("Values change their place in a translation", ((Words)$"{x} of {"{0}"}").In("{1}: {0}") == "{0}: 5");
+                foreach (var l in Languages.All.Skip(2)) { Core.Values["interface"] = l.Id; P($"Language {l.Name}", Core.T("Graphics", "Grafik") != "Graphics" && Core.T("No such text", "x") == "No such text"); }
+                File.Delete(Core.SettingsFile); Core.Values = []; Core.LoadSettings();
                 Core.AssignKey("cross", 1, "J");
                 Core.Set("display", "0"); Core.Set("window", "1920x1080"); Core.Set("scaling", "fsr3"); Core.Set("resolution", "100"); Core.Set("resolution2", "200");
                 If(fsr, "FSR 4 / 3.1: camera per collection, never above the output size", () => (Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && Core.GameEnvironment(Core.Games[2])["PS3_RENDER_SCALE"] == "100" && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder), noFsr);
@@ -104,9 +130,12 @@ static class SelfTest
                 var zip = b.ToArray(); var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLower();
                 var port = new Random().Next(20000, 60000); var at = $"http://localhost:{port}/";
                 string R(string tag, bool pre, string hash) => $$"""{"tag_name":"{{tag}}","draft":false,"prerelease":{{(pre ? "true" : "false")}},"name":"{{tag}}","body":"- note","html_url":"x","assets":[{"name":"a.zip","browser_download_url":"{{at}}a.zip","size":{{zip.Length}},"digest":"sha256:{{hash}}"}]}""";
-                var old = new Version(0, 2, 0);
-                P("Newest finished release wins, whatever its tag looks like", Update.Pick($"[{R("v0.2.0", false, sha)},{R("launcher-0.10.1", false, sha)},{R("v0.9", false, sha)},{R("v9.0.0", true, sha)}]", old)?.Version == new Version(0, 10, 1));
-                P("No update for the same version", Update.Pick($"[{R("v0.2.0", false, sha)}]", old) == null && Update.Pick("[]", old) == null);
+                var old = "0.2.0";
+                P("Newest finished release wins, whatever its tag looks like", Update.Pick(Update.List($"[{R("v0.2.0", false, sha)},{R("launcher-0.10.1", false, sha)},{R("v0.9", false, sha)},{R("v9.0.0", true, sha)}]"), old)?.Version == new Version(0, 10, 1));
+                P("No update for the same version", Update.Pick(Update.List($"[{R("v0.2.0", false, sha)}]"), old) == null && Update.Pick([], old) == null);
+                var all = Update.List($"[{R("v0.4.3", false, sha)},{R("v0.5.0-preview2", true, sha)},{R("v0.5.0", false, sha)},{R("nightly", true, sha)}]");
+                P("List with previews, newest first", string.Join(' ', all.Select(x => x.Name)) == "0.5.0 0.5.0-preview2 0.4.3" && all[1].Preview && !all[0].Preview, string.Join(' ', all.Select(x => x.Name)));
+                P("A preview is followed by its finished version", Update.Pick(all, "0.5.0-preview2")?.Name == "0.5.0" && Update.Pick(all, "0.5.0") == null && Update.Older(all[2] with { Version = new(0, 1, 0) }));
                 using var web = new System.Net.HttpListener(); web.Prefixes.Add(at); web.Start(); var list = $"[{R("v99.0.0", false, sha)}]";
                 _ = Task.Run(async () => { while (web.IsListening) { var c = await web.GetContextAsync(); var a = c.Request.Url!.AbsolutePath.EndsWith("a.zip") ? zip : Encoding.UTF8.GetBytes(list); c.Response.ContentLength64 = a.Length; await c.Response.OutputStream.WriteAsync(a); c.Response.Close(); } });
                 var api = Update.Api; Update.Api = at + "repo";
@@ -119,9 +148,15 @@ static class SelfTest
                 var percent = 0; Task.Run(() => Update.Install(found!, root, n => percent = n)).GetAwaiter().GetResult();
                 P("Update installed", Get("launcher/games.json") == "new" && percent == 100); P("Settings and saves kept", Get("launcher/settings.json") == "mine" && Get("saves/gow1/a.dat") == "mine");
                 P("Unchanged files keep their date", File.GetLastWriteTimeUtc(Path.Combine(root, "games", "same.txt")).Year == 2020 && Directory.GetFiles(root, "*.old", SearchOption.AllDirectories).Length == 0);
+                Put("launcher/files.txt", "games/gone.c\nsaves/gow1/a.dat\n../outside.txt\n"); Put("games/gone.c", "x"); Put("../outside.txt", "x"); Put("launcher/games.json", "old"); Put("games/gow1/src/ppu_recomp_000.cpp", "changed"); Put("games/gow1/src/ppu_recomp_000.orig", "original");
+                using (File.Open(Path.Combine(root, "launcher", "games.json"), FileMode.Open, FileAccess.Read, FileShare.Read))   // in use: it can be read, but not replaced
+                    try { Task.Run(() => Update.Install(found!, root, _ => { })).GetAwaiter().GetResult(); P("A file in use stops the update", false); } catch (IOException) { P("A stopped update changes nothing", Get("launcher/games.json") == "old" && Get("games/gone.c") == "x"); }
+                Task.Run(() => Update.Install(found! with { Version = new(0, 1, 0) }, root, _ => { })).GetAwaiter().GetResult();
+                P("Files the other version does not have are removed, nothing else", !File.Exists(Path.Combine(root, "games", "gone.c")) && Get("saves/gow1/a.dat") == "mine" && File.Exists(Path.Combine(tmp, "outside.txt")));
+                P("Going back takes our changes out of the translated game", Get("games/gow1/src/ppu_recomp_000.cpp") == "original" && !File.Exists(Path.Combine(root, "games", "gow1", "src", "ppu_recomp_000.orig")));
                 web.Stop(); Task.Run(Update.Check).Wait(); P("A failed check says so", Update.State.Contains("failed"), Update.State);
                 Environment.SetEnvironmentVariable("RECOMPLAUNCHER", "1"); Update.Newer = null; Task.Run(Update.Check).Wait(); P("No own updates under RecompLauncher", Update.State.StartsWith("RecompLauncher"), Update.State); Environment.SetEnvironmentVariable("RECOMPLAUNCHER", null);
-                Update.Api = api; Update.Newer = null; Update.State = "";
+                Update.Api = api; Update.Newer = null; Update.All = []; Update.State = "";
             });
             Run("Report", () =>
             {

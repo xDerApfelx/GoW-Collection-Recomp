@@ -51,7 +51,8 @@ static class Core
     public static readonly string SavesFolder = Path.Combine(Root, "saves");
     public static readonly string ScreenshotsFolder = Path.Combine(Root, "screenshots");
     public static string SettingsFile = Environment.GetEnvironmentVariable("GOW_SETTINGS") ?? Path.Combine(Root, "launcher", "settings.json");   // the tests use the variable
-    public static readonly string Version = typeof(Core).Assembly.GetName().Version!.ToString(3);
+    /// <summary>As in Launcher.csproj, with the ending of a preview: 0.5.0 or 0.5.0-preview1.</summary>
+    public static readonly string Version = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Core).Assembly)!.InformationalVersion;
     public static Dictionary<string, string> Values = [];
     static readonly JsonElement Data = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "launcher", "games.json"))).RootElement;
     public static readonly Game[] Games = Data.GetProperty("games").EnumerateObject().Select(p =>
@@ -60,8 +61,10 @@ static class Core
         return new Game(p.Name, S("name"), S("elf"), S("disc"), p.Value.GetProperty("width").GetInt32(), p.Value.GetProperty("height").GetInt32(), S("trophies"));
     }).ToArray();
 
-    public static bool English => Values.GetValueOrDefault("interface") != "de";
-    public static string T(string en, string de) => English ? en : de;
+    public static bool German => Languages.Now.Id == "de";
+    /// <summary>The text in the chosen language, in English where the language has no translation of it.</summary>
+    public static string T(string en, string de) => German ? de : Languages.Now.Texts.GetValueOrDefault(en, en);
+    public static string T(Words en, Words de) => German ? de.ToString() : en.In(Languages.Now.Texts.GetValueOrDefault(en.Key, en.Key));
     public static Game Selected => Games.FirstOrDefault(s => s.Id == Values.GetValueOrDefault("game")) ?? Games[0];
 
     static string Find()
@@ -216,7 +219,7 @@ static class Core
 
             new() { Id = "texture_dump", Page = "ModTools", Group = "", Title = T("Save the game's textures while playing", "Texturen beim Spielen speichern"), Hint = T("Every texture the game shows is saved once as a PNG. Slows the game down, so turn it off again afterwards.", "Jede Textur, die das Spiel zeigt, wird einmal als PNG gespeichert. Bremst das Spiel, danach also wieder ausschalten."), Default = "0" },
 
-            new() { Id = "interface", Page = "Launcher", Group = g = T("Look", "Aussehen"), Title = T("Launcher language", "Sprache des Launchers"), Hint = "", Default = "en", Choices = _ => A(("en", "English"), ("de", "Deutsch")) },
+            new() { Id = "interface", Page = "Launcher", Group = g = T("Look", "Aussehen"), Title = T("Launcher language", "Sprache des Launchers"), Hint = "", Default = "en", Choices = _ => A([.. Languages.All.Select(l => (l.Id, l.Name))]) },
             new() { Id = "size", Page = "Launcher", Group = g, Title = T("Interface size", "Größe der Oberfläche"), Hint = "", Default = "100", Choices = _ => A(new[] { 80, 90, 100, 110, 125, 150, 175, 200 }.Select(x => ($"{x}", $"{x} %")).ToArray()) },
             new() { Id = "effects", Page = "Launcher", Group = g, Title = T("Embers in the background", "Glut im Hintergrund"), Hint = "", Default = "1" },
             new() { Id = "on_start", Page = "Launcher", Group = g = T("Behaviour", "Verhalten"), Title = T("When a game starts", "Wenn ein Spiel startet"), Hint = T("The launcher comes back after the game.", "Nach dem Spiel kommt der Launcher von selbst zurück."), Default = "minimize",
@@ -308,6 +311,8 @@ static class Core
             foreach (var o in Options.Where(o => OwnPages.Contains(o.Page))) if (old.TryGetValue($"{s.Id}.{o.Id}", out var own) && o.Valid(own)) Values[$"{s.Id}.{o.Id}"] = own;
             Values["time." + s.Id] = long.TryParse(old.GetValueOrDefault("time." + s.Id), out var z) && z >= 0 ? $"{z}" : "0";
         }
+        // What this version does not know comes from a newer one. It stays in the file, for the way back there.
+        foreach (var (k, v) in old) if (!Values.ContainsKey(k) && !Options.Any(o => o.Id == k[(k.IndexOf('.') + 1)..])) Values[k] = v;
     }
 
     public static void SaveSettings()
@@ -349,7 +354,7 @@ static class Core
         if (python == null) return null;
         var i = new ProcessStartInfo(python) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Root };
         foreach (var a in new[] { "-u", Path.Combine(Root, "setup.py") }) i.ArgumentList.Add(a);
-        if (!English) i.ArgumentList.Add("--german");
+        if (German) i.ArgumentList.Add("--german");
         foreach (var a in what.Length > 0 ? what : new[] { "setup.1", "setup.2" }.Select(k => Values[k]).Where(w => w != "")) i.ArgumentList.Add(a);
         var p = new Process { StartInfo = i, EnableRaisingEvents = true };
         p.OutputDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
@@ -376,14 +381,14 @@ static class Core
         foreach (var s in Games)
         {
             var file = Path.Combine(Root, "work", "launcher", s.Id + "_cover.jpg");
-            if (File.Exists(file)) continue;
             try
             {
-                var c = Data.GetProperty("games").GetProperty(s.Id).GetProperty("cover");
+                var c = Data.GetProperty("games").GetProperty(s.Id).GetProperty("cover"); var sha = c.GetProperty("sha256").GetString()!; var from = file + ".txt";   // which picture it was made of: an update may choose another
+                if (File.Exists(file) && (File.Exists(from) ? File.ReadAllText(from) == sha : s.Id != "coo")) continue;   // up to 0.4.3 without that note; only this one has changed since
                 var data = await Update.Http.GetByteArrayAsync(c.GetProperty("url").GetString());
-                if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).Equals(c.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).Equals(sha, StringComparison.OrdinalIgnoreCase)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                MainWindow.SaveCover(data, c.GetProperty("top").GetInt32(), file + ".new"); File.Move(file + ".new", file, true); any = true;
+                MainWindow.SaveCover(data, c.GetProperty("top").GetInt32(), file + ".new"); File.Move(file + ".new", file, true); File.WriteAllText(from, sha); any = true;
             }
             catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or NotSupportedException) { }   // only a picture; the next start tries again
         }
@@ -647,7 +652,7 @@ static class Core
             if (ab >= 0 && len >= 0 && ab + len <= b.Length) parts[Encoding.ASCII.GetString(e[..32]).TrimEnd('\0')] = ((int)ab, (int)len);
         }
         byte[]? Part(string name) => parts.TryGetValue(name, out var t) ? b.AsSpan(t.Item1, t.Item2).ToArray() : null;
-        var sfm = Part(English ? "TROP.SFM" : "TROP_04.SFM") ?? Part("TROP.SFM");
+        var sfm = Part(Languages.Now.Id == "en" ? "TROP.SFM" : $"TROP_{Languages.Now.Trophies}.SFM") ?? Part("TROP.SFM");
         if (sfm == null) return [];
         var reached = new Dictionary<int, DateTime>();
         var json = Path.Combine(s.Folder, "gamedata", "trophies", s.Trophies + ".json");
