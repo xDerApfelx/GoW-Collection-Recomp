@@ -104,7 +104,7 @@ jobs:
     env:
       WINEDEBUG: -all
     steps:
-      - run: sudo dpkg --add-architecture i386 && sudo apt-get update -q && sudo apt-get install -yq wine64 wine xvfb
+      - run: sudo dpkg --add-architecture i386 && sudo apt-get update -q && sudo apt-get install -yq wine64 wine xvfb fonts-liberation
       - uses: actions/download-artifact@v4
         with:
           name: package
@@ -117,6 +117,7 @@ jobs:
       - run: |
           unzip -q package/GoW-*.zip -d player || unzip -q "$(find package -name 'GoW-*.zip' | head -1)" -d player
           wine --version; xvfb-run -a wineboot -i
+          for f in Arial "Segoe UI"; do xvfb-run -a wine reg add 'HKCU\Software\Wine\Fonts\Replacements' /v "$f" /d "Liberation Sans" /f; done   # WPF stops without Arial, which Wine lacks
       - name: Python and the setup of the package
         if: ${{ !cancelled() }}
         run: cd player/* && xvfb-run -a timeout 300 wine deps/python/python.exe setup.py --help
@@ -129,7 +130,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cd player/*; xvfb-run -a timeout 300 wine 'God of War Collection.exe' --pictures pages
-          ls pages | wc -l; test "$(ls pages | wc -l)" -gt 9
+          ls -l pages; test "$(ls pages | wc -l)" -gt 9
       - name: The program built on Linux
         if: ${{ !cancelled() }}
         run: cd tiny && (xvfb-run -a timeout 60 wine gow1.exe || true) 2>&1 | head -40

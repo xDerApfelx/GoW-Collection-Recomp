@@ -244,7 +244,7 @@ reports from NVIDIA and Intel are especially welcome.
 **Does it run on Linux, Steam Deck or a Mac?** Nobody has played it there yet. The setup is prepared for it: with Python 3.12,
 `python3 setup.py "/path/to/your/copy"` builds the same Windows programs, and the launcher is meant to run through Proton or Wine.
 We have no such PC to play on, so if you try it, please [tell us](https://github.com/xDerApfelx/GoW-Collection-Recomp/issues/new?template=feedback.yml)
-how far you got. On a Mac it is even less certain: the games need Direct3D 12 and a processor with AVX2.
+how far you got. Wine needs the font Arial or a replacement for it (`winetricks corefonts`), or the launcher closes at once. On a Mac it is even less certain: the games need Direct3D 12 and a processor with AVX2.
 
 **More than 60 FPS?** Up to 240, at the right game speed. 60 is like the original and the safest choice.
 
