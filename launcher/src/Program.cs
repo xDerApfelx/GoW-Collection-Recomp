@@ -22,7 +22,8 @@ static class Program
                     if (Core.Options.FirstOrDefault(o => o.Id == k) is not { } o) Core.Extra[k] = w;
                     else if (o.Valid(w)) Core.Values[k] = w;
                     else throw new ArgumentException($"{k}={w}");
-                Core.StartGame(s);
+                using var p = Core.StartGame(s);
+                if (Update.Managed) p.WaitForExit();   // it counts the time and copies the saves when this program ends
                 return 0;
             }
             using var single = new Mutex(true, "GowCollectionLauncher", out var fresh);

@@ -14,6 +14,10 @@ Die Originalspiele für PS2 und PSP gehen nicht. Das PS3-Update 01.01 brauchst d
 
 **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 
+## Neu in 0.4.3
+
+- [RecompLauncher](https://recomplauncher.com) kann alle vier Spiele einrichten und starten
+
 ## Neu in 0.4.2
 
 - Alle bekannten Discs beider Sammlungen lassen sich ausprobieren, auch die japanischen

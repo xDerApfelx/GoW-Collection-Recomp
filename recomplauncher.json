@@ -1,0 +1,35 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "xDerApfelx/GoW-Collection-Recomp",
+  "inputs": [
+    {
+      "id": "collection",
+      "label": "God of War Collection (PS3, tested: BCES00791)",
+      "help": "The folder with PS3_GAME, or a decrypted ISO. Copies for PS2 do not work.",
+      "role": "game",
+      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["iso"] }],
+      "check": { "ids": ["BCES00791", "BCES00800", "BCUS98229", "BLJM60200"] }
+    },
+    {
+      "id": "volume2",
+      "label": "God of War Collection: Volume II / Origins Collection (PS3, tested: BCES01277)",
+      "help": "The folder with PS3_GAME, or a decrypted ISO. Copies for PSP do not work.",
+      "role": "game",
+      "formats": [{ "type": "folder" }, { "type": "file", "extensions": ["iso"] }],
+      "check": { "ids": ["BCES01277", "BCES01278", "BCUS98289", "BCAS20175", "BCJS30080"] }
+    }
+  ],
+  "prepare": {
+    "program": ["deps/python/python.exe"],
+    "args": ["{install}/setup.py", "{input:collection}", "{input:volume2}"],
+    "label": "Downloads free tools (0.4 GB) and builds both games of the disc on your PC"
+  },
+  "start": { "program": ["God of War Collection.exe"] },
+  "games": [
+    { "id": "gow1", "name": "God of War", "console": "ps3", "args": ["--start", "gow1"], "opens": "game", "inputs": ["collection"], "saves": ["{install}/saves/gow1/gamedata/dev_hdd0/home/00000001/savedata"] },
+    { "id": "gow2", "name": "God of War II", "console": "ps3", "args": ["--start", "gow2"], "opens": "game", "inputs": ["collection"], "saves": ["{install}/saves/gow2/gamedata/dev_hdd0/home/00000001/savedata"] },
+    { "id": "coo", "name": "God of War: Chains of Olympus", "console": "ps3", "args": ["--start", "coo"], "opens": "game", "inputs": ["volume2"], "saves": ["{install}/saves/coo/gamedata/dev_hdd0/home/00000001/savedata"] },
+    { "id": "gos", "name": "God of War: Ghost of Sparta", "console": "ps3", "args": ["--start", "gos"], "opens": "game", "inputs": ["volume2"], "saves": ["{install}/saves/gos/gamedata/dev_hdd0/home/00000001/savedata"] }
+  ]
+}

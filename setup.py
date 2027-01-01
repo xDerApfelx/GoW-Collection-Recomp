@@ -25,6 +25,8 @@ SECTOR = 2048
 
 
 GERMAN = '--german' in sys.argv
+RECOMPLAUNCHER = os.environ.get('RECOMPLAUNCHER') == '1'   # it runs this by itself, see recomplauncher.json, and wants one bar for everything
+span = 0.0, 1.0   # the part of that bar the current step has
 
 
 class SetupError(Exception):
@@ -46,6 +48,14 @@ def say(text):
     log(text)
 
 
+def step(text, start, end):
+    global span
+    span = start, end
+    say(text)
+    if RECOMPLAUNCHER:
+        print(f'progress {start:.3f} {text}', flush=True)
+
+
 class Progress:
     """Prints the percentage and what is being done: a line each for the launcher, one line that changes in a terminal."""
     def __init__(self, total):
@@ -56,6 +66,8 @@ class Progress:
         if (percent, detail) != self.shown:
             self.shown = percent, detail
             line = f'   {percent} %  {detail}'.rstrip()
+            if RECOMPLAUNCHER:
+                line = f'progress {span[0] + (span[1] - span[0]) * percent / 100:.3f} {detail}'.rstrip()
             print(line.ljust(100), end='\r', flush=True) if sys.stdout.isatty() and percent < 100 else print(line, flush=True)
 
 
@@ -513,27 +525,27 @@ def main():
     log(f'Python {sys.version}, Windows {sys.getwindowsversion().build}, {len(str(ROOT))} characters in the path')
     if len(str(ROOT)) > 90:   # the compiler's files lie deep below it, and Windows allows 260
         raise SetupError(T(f'The path {ROOT} is too long. Move the folder to a shorter one, such as C:\\Games\\GoW.', f'Der Pfad {ROOT} ist zu lang. Bitte den Ordner an einen kürzeren Ort legen, zum Beispiel C:\\Games\\GoW.'))
-    say(T('[1/4] Your games', '[1/4] Deine Spiele'))
+    step(T('[1/4] Your games', '[1/4] Deine Spiele'), 0, .1)
     for c in a.copy:
         take(c)
     games = [g for g in (a.games or GAMES) if (WORK / 'disc' / GAMES[g]['disc'] / 'PS3_GAME').exists()]
     if not games:
         raise SetupError(T('No game found. Choose the folder or ISO of your copy.', 'Kein Spiel gefunden. Wähle den Ordner oder die ISO deiner Kopie.'))
-    say(T('[2/4] Tools', '[2/4] Werkzeuge'))
+    step(T('[2/4] Tools', '[2/4] Werkzeuge'), .1, .2)
     runtime()
     if not a.check:
         tools()
-    say(T('[3/4] Program files', '[3/4] Programmdateien'))
+    step(T('[3/4] Program files', '[3/4] Programmdateien'), .2, .2)
     for g in games:
         decrypt(g)
         say(f'   {GAMES[g]["name"]}: ok')
     if a.check:
         return
     for n, g in enumerate(games, 1):
-        say(T('[4/4] Building ', '[4/4] Baue ') + f'{GAMES[g]["name"]} ({n}/{len(games)})')
+        step(T('[4/4] Building ', '[4/4] Baue ') + f'{GAMES[g]["name"]} ({n}/{len(games)})', .2 + .8 * (n - 1) / len(games), .2 + .8 * n / len(games))
         translate(g)
         call('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ROOT / 'build-game.ps1', g, game=g, start=15)
-    say(T('Done.', 'Fertig.'))
+    step(T('Done.', 'Fertig.'), 1, 1)
 
 
 if __name__ == '__main__':

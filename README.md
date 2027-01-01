@@ -88,6 +88,9 @@ There may be more. About Sony's update, see [The PS3 update 01.01](#the-ps3-upda
 
 ## What is new
 
+**0.4.3**
+- [RecompLauncher](https://recomplauncher.com) can set up and start all four games
+
 **0.4.2**
 - All known discs of both collections can be tried, the Japanese ones too
 - Copies with the PS3 update mixed in, and PS2 and PSP copies, get a clear answer at once
@@ -193,6 +196,7 @@ Shaders are not part of it, the game prepares them while it starts.
 The launcher asks GitHub for a new version at every start. It shows what is new and installs it with one click, after
 checking the download. Settings, saves, mods and your built games stay. If an update changes the games themselves, the
 Setup page says so and builds them again. You can turn the check off on the Launcher page.
+Started from RecompLauncher, it does not check: RecompLauncher installs the updates then.
 
 ## Privacy
 

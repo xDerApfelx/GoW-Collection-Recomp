@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.3
+
+Ready for [RecompLauncher](https://recomplauncher.com).
+
+If you come from 0.4.0 or later, nothing has to be built again. Settings, saves and mods stay. Without RecompLauncher, everything works as before.
+
+### New
+
+- **RecompLauncher can set up and start all four games.** It shows each game on its own, asks for your disc, runs our setup with its own progress bar and backs up your saves.
+
+### Changed
+
+- When RecompLauncher starts this launcher, it does not look for updates itself. RecompLauncher installs them.
+
 ## 0.4.2
 
 Every copy gets a clear answer, and a checklist shows what works.

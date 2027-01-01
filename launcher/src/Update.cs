@@ -21,11 +21,15 @@ static class Update
     public static string State = "";
     public static Release? Newer;
 
+    /// <summary>RecompLauncher installs the updates of everything it starts. Its rules forbid looking for them here.</summary>
+    public static bool Managed => Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
+
     public static readonly HttpClient Http = New();
     static HttpClient New() { var h = new HttpClient { Timeout = TimeSpan.FromMinutes(30) }; h.DefaultRequestHeaders.UserAgent.ParseAdd("GoW-Collection-Launcher"); return h; }
 
     public static async Task Check()
     {
+        if (Managed) { State = Core.T("RecompLauncher keeps this up to date.", "RecompLauncher hält das hier aktuell."); return; }
         var at = DateTime.Now.ToString("t");
         try
         {

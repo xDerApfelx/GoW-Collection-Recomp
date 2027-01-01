@@ -1,5 +1,5 @@
 """Tests for setup.py with small made-up discs: python -m unittest discover tests"""
-import contextlib, hashlib, io, os, struct, sys, tempfile, time, unittest
+import contextlib, hashlib, io, json, os, struct, sys, tempfile, time, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -220,6 +220,24 @@ class Setup(unittest.TestCase):
         self.assertLess(seen[0][0] - begin, 1.5)
         with self.assertRaises(setup.SetupError):
             setup.call(sys.executable, '-c', 'raise SystemExit(3)', game='gow1')
+
+    def test_recomplauncher(self):
+        """Its file names our games and discs, and under it the setup prints one bar from 0 to 1."""
+        its = json.loads((Path(__file__).resolve().parent.parent / 'recomplauncher.json').read_text('utf8'))
+        self.assertEqual([g['id'] for g in its['games']], list(setup.GAMES))
+        for g in its['games']:
+            self.assertEqual(g['args'], ['--start', g['id']])
+            disc = setup.GAMES[g['id']]['disc']
+            ids = next(i for i in its['inputs'] if [i['id']] == g['inputs'])['check']['ids']
+            self.assertEqual(ids, [disc] + [k for k, v in setup.OTHERS.items() if v == disc])
+        setup.RECOMPLAUNCHER = True
+        self.addCleanup(setattr, setup, 'RECOMPLAUNCHER', False)
+        self.addCleanup(setattr, setup, 'span', (0.0, 1.0))
+        setup.WORK.mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            setup.step('Tools', .2, .6)
+            setup.Progress(100).at(50, 'half')
+        self.assertEqual(out.getvalue().splitlines()[1:], ['progress 0.200 Tools', 'progress 0.400 half'])
 
     def test_patch(self):
         (self.dir / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\nfive\n')

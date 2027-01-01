@@ -7,6 +7,12 @@ static class News
 {
     public static (string Title, string[] Points)[] List =>
     [
+        ("0.4.3",
+        [
+            T("RecompLauncher can set up and start all four games.", "RecompLauncher kann alle vier Spiele einrichten und starten."),
+            T("Started from there, this launcher leaves the updates to RecompLauncher.", "Von dort gestartet überlässt dieser Launcher die Updates RecompLauncher."),
+            T("Nothing has to be built again if you come from 0.4.0 or later.", "Wer 0.4.0 oder neuer hat, muss nichts neu bauen."),
+        ]),
         ("0.4.2",
         [
             T("All known discs of both collections can be tried, the Japanese ones too.", "Alle bekannten Discs beider Sammlungen können ausprobiert werden, auch die japanischen."),

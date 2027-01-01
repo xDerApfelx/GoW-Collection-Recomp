@@ -104,6 +104,7 @@ static class SelfTest
                 P("Update installed", Get("launcher/games.json") == "new" && percent == 100); P("Settings and saves kept", Get("launcher/settings.json") == "mine" && Get("saves/gow1/a.dat") == "mine");
                 P("Unchanged files keep their date", File.GetLastWriteTimeUtc(Path.Combine(root, "games", "same.txt")).Year == 2020 && Directory.GetFiles(root, "*.old", SearchOption.AllDirectories).Length == 0);
                 web.Stop(); Task.Run(Update.Check).Wait(); P("A failed check says so", Update.State.Contains("failed"), Update.State);
+                Environment.SetEnvironmentVariable("RECOMPLAUNCHER", "1"); Update.Newer = null; Task.Run(Update.Check).Wait(); P("No own updates under RecompLauncher", Update.State.StartsWith("RecompLauncher"), Update.State); Environment.SetEnvironmentVariable("RECOMPLAUNCHER", null);
                 Update.Api = api; Update.Newer = null; Update.State = "";
             });
             Run("Report", () =>
