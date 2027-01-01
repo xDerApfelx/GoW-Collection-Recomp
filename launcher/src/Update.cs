@@ -147,7 +147,7 @@ static class Update
     /// <summary>Removes what an update replaced; the running program only goes with the next start.</summary>
     public static void CleanUp(string root)
     {
-        foreach (var o in new[] { root }.Concat(new[] { "launcher", "games", "patches", "cmake", "tests", "licenses", "deps/python" }.Select(x => Path.Combine(root, x)).Where(Directory.Exists)))
+        foreach (var o in new[] { root }.Concat(new[] { "launcher", "games", "patches", "cmake", "tests", "licenses", "hooks", "deps/python" }.Select(x => Path.Combine(root, x)).Where(Directory.Exists)))
             foreach (var f in Directory.EnumerateFiles(o, "*.old", o == root ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories))
                 try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

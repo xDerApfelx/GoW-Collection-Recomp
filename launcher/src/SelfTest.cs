@@ -11,6 +11,7 @@ static class SelfTest
     {
         var tmp = Path.Combine(root, "update"); Directory.CreateDirectory(tmp); var copy = Path.Combine(tmp, "package.zip"); File.Copy(zip, copy);
         Directory.CreateDirectory(Path.Combine(root, "saves", "gow1")); File.WriteAllText(Path.Combine(root, "saves", "gow1", "mine"), "mine");
+        var listed = File.Exists(Path.Combine(root, Update.Contents));   // up to 0.4.3 a package has no list: what it had more than this one stays, unused
         try { Update.Put(copy, root, Update.Number(System.Text.RegularExpressions.Regex.Match(Path.GetFileName(zip), @"\d+\.\d+\.\d+").Value) < Update.Number(Core.Version)); } finally { Directory.Delete(tmp, true); }
         Update.CleanUp(root);
         using var z = ZipFile.OpenRead(zip); var wrong = new List<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -20,7 +21,7 @@ static class SelfTest
             using var s = e.Open(); var b = new MemoryStream(); s.CopyTo(b); var f = Path.Combine(root, name);
             if (!File.Exists(f) || !File.ReadAllBytes(f).AsSpan().SequenceEqual(b.ToArray())) wrong.Add("differs: " + name);
         }
-        wrong.AddRange(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(n => !names.Contains(n) && !Update.Yours(n)).Select(n => "left over: " + n));
+        wrong.AddRange(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(f => listed || f.EndsWith(".old")).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Where(n => !names.Contains(n) && !Update.Yours(n)).Select(n => "left over: " + n));
         good = wrong.Count == 0 && File.ReadAllText(Path.Combine(root, "saves", "gow1", "mine")) == "mine";
         return $"{Path.GetFileName(zip)}: {names.Count} files, {(good ? "ok" : "ERROR")}\r\n{string.Join("\r\n", wrong)}";
     }
