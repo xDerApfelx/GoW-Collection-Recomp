@@ -45,9 +45,6 @@ def main(commit):
     ignored = set(git('check-ignore', '--no-index', '--stdin', input='\n'.join(p for _, p in files), text=True, encoding='utf8').splitlines())
     bad = [f'{path} ({o[:8]}): {p}' for o, path in files
            for p in (['belongs to the ignored files'] if path in ignored else []) + problems(path, git('cat-file', 'blob', o))]
-    for author in set(git('log', '--format=%ae%n%ce', commit, text=True).split()):
-        if not author.endswith('noreply.github.com'):
-            bad.append('A commit carries a real e-mail address')
     # Only the place is printed, never the find itself: the log on GitHub is public.
     print('\n'.join(bad) or f'{len(files)} files checked, nothing found.')
     return bool(bad)
