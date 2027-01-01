@@ -10,7 +10,7 @@ Kopie.
 
 Diese beiden europäischen Discs besitzen, benutzen und testen wir selbst. Andere Versionen kannst du gern ausprobieren: Die
 Einrichtung prüft, ob sie passen. Bitte sag uns, ob es geht. In den USA heißt Volume II *God of War: Origins Collection*.
-Die Originalspiele für PS2 und PSP gehen nicht.
+Die Originalspiele für PS2 und PSP gehen nicht. Das PS3-Update 01.01 brauchst du nicht: Es bringt nur Remote Play für die PS Vita.
 
 **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 

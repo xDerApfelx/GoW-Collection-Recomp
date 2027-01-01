@@ -29,7 +29,7 @@ PC. We tested them up to their first fights, not from beginning to end. So expec
 |---|---|---|
 | System | Windows 11 | Windows 10 |
 | Graphics card | AMD Radeon RX 9070 XT | NVIDIA, Intel, older AMD cards |
-| Games | BCES00791 and BCES01277, version 01.00 | every other edition, and the PS3 update 01.01 |
+| Games | BCES00791 and BCES01277, version 01.00 | every other edition |
 
 ## What is new
 
@@ -101,6 +101,13 @@ because we do not own them. You can try yours:
 
 Either way, [please tell us](../../issues/new/choose), with that line if you got one. That is how support for more editions can
 be added. Single games from the PSN (`.pkg`) cannot be chosen yet.
+
+### The PS3 update 01.01
+
+You do not need it, and the launcher does not use it. Sony's update for God of War Collection (BCES00791) adds Remote Play for
+the PlayStation Vita and two logos at the start. We compared its programs with those on the disc: about 95 % of the code is
+the same, and the only PS3 functions it uses in addition are those that look for the update itself. We found no sign of better
+graphics or speed. Choose a copy without the update mixed in. Volume II has no update.
 
 ## Setup
 
