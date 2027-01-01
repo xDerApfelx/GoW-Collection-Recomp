@@ -37,7 +37,10 @@ jobs:
           $p = Start-Process '.\God of War Collection.exe' '--test', result.txt -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'The launcher does not answer.' }
           Get-Content result.txt
+          Select-String '^ERROR' result.txt | ForEach-Object { "::error::$($_.Line)" }
           if ($p.ExitCode) { exit 1 }
+          Start-Process '.\God of War Collection.exe' '--pictures', "$env:RUNNER_TEMP\pages" -Wait   # opens every page
+          if ((Get-ChildItem "$env:RUNNER_TEMP/pages" -Filter *.png).Count -lt 10) { throw 'Not every page opens.' }
       - uses: actions/upload-artifact@v4
         with:
           name: package

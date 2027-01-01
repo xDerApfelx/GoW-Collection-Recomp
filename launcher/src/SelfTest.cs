@@ -10,17 +10,19 @@ static class SelfTest
     {
         var b = new StringBuilder(); var ok = true;
         void P(string what, bool r, string info = "") { ok &= r; b.AppendLine($"{(r ? "ok    " : "ERROR ")} {what}{(info == "" ? "" : ": " + info)}"); }
+        void If(bool there, string what, Func<(bool, string)> check, string missing) { if (there) { var (r, i) = check(); P(what, r, i); } else b.AppendLine($"skip   {what}: {missing}"); }   // a fresh download has no games and tools yet
         void Run(string what, Action f) { try { f(); } catch (Exception e) { P(what, false, e.ToString()); } }
         var tmp = Path.Combine(Path.GetTempPath(), "gowtest" + Environment.ProcessId); Directory.CreateDirectory(tmp);
         var real = Core.SettingsFile; Core.SettingsFile = Path.Combine(tmp, "e.json");
         var s = new Game("_test", "Test", "x.elf", "BCES00791", 1280, 720, "");
+        var fsr = Core.FsrFolder != ""; const string noFsr = "AMD files not downloaded";
         try
         {
             Run("Settings", () =>
             {
                 Core.LoadSettings();
                 P("Defaults are valid", Core.Options.All(o => o.Valid(o.Default)), string.Join(",", Core.Options.Where(o => !o.Valid(o.Default)).Select(o => o.Id)));
-                P("Presets are valid", Core.Presets.All(v => v.Values.All(w => Core.Options.First(o => o.Id == w.Key).Valid(w.Value))));
+                If(fsr, "Presets are valid", () => (Core.Presets.All(v => v.Values.All(w => Core.Options.First(o => o.Id == w.Key).Valid(w.Value))), ""), noFsr);
                 Core.Set("aniso", "4"); Core.Set("game", "gos"); Core.LoadSettings();
                 P("Saving and loading", Core.W("aniso") == "4" && Core.Selected.Id == "gos");
                 File.WriteAllText(Core.SettingsFile, """{"aniso":"99","sharpness":"abc","scaling":"dlss","smoothing":"1","game":"gow9","pad.cross":"zz","vsync":0}"""); Core.LoadSettings();
@@ -28,8 +30,8 @@ static class SelfTest
                 File.WriteAllText(Core.SettingsFile, "{broken"); Core.LoadSettings(); P("Broken file", Core.W("aniso") == "16");
                 Core.AssignKey("cross", 1, "J");
                 Core.Set("display", "0"); Core.Set("window", "1920x1080"); Core.Set("scaling", "fsr3"); Core.Set("resolution", "100"); Core.Set("resolution2", "200");
-                P("FSR 4 / 3.1: camera per collection, never above the output size", Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && !Core.GameEnvironment(Core.Games[2]).ContainsKey("FSR3_SCALE") && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder);
-                Core.Set("resolution2", "100"); P("FSR 4 / 3.1: Volume II", Core.GameEnvironment(Core.Games[2]).GetValueOrDefault("FSR3_CAM_REG") == "0");
+                If(fsr, "FSR 4 / 3.1: camera per collection, never above the output size", () => (Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && !Core.GameEnvironment(Core.Games[2]).ContainsKey("FSR3_SCALE") && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder), noFsr);
+                Core.Set("resolution2", "100"); If(fsr, "FSR 4 / 3.1: Volume II", () => (Core.GameEnvironment(Core.Games[2]).GetValueOrDefault("FSR3_CAM_REG") == "0", ""), noFsr);
                 Core.Set("scaling", "fsr"); P("FSR 1 without FSR 4", !Core.GameEnvironment(Core.Games[0]).ContainsKey("FSR3_SCALE"));
                 P("Assigning a key removes it elsewhere", Core.Values["key.cross"] == "Space,J" && Core.Values["key.square"] == "Mouse1");
                 Core.AssignKey("cross", 0, null); P("Clearing a key", Core.Values["key.cross"] == "J");
@@ -45,10 +47,11 @@ static class SelfTest
                 foreach (var x in Core.Games)
                 {
                     var e = Core.GameEnvironment(x); var missing = e.Keys.Where(k => !q.Contains($"\"{k}\"")).ToList();
-                    P($"{x.Id}: switches known ({e.Count})", missing.Count == 0, string.Join(",", missing));
+                    If(Directory.Exists(Path.Combine(Core.Root, "external/GoW-Ascension-Recomp/ps3kit/libs")), $"{x.Id}: switches known ({e.Count})", () => (missing.Count == 0, string.Join(",", missing)), "runtime not downloaded");
                     P($"{x.Id}: picture size {e["RSX_W"]}x{e["RSX_H"]}", e["RSX_H"] == (x.IsVolume2 ? "1080" : "720") && e["PS3_SKIP_MOVIES"] == "1" && e["PS3_SYS_LANG"] == (x.IsVolume2 ? "16" : "1"));
-                    P($"{x.Id}: can be started", Core.Obstacle(x) == "", Core.Obstacle(x));
-                    var t = Core.Trophies(x); P($"{x.Id}: trophies", t.Count > 20 && t.All(y => y.Name != "" && y.Picture != null), $"{t.Count}, e.g. {t.FirstOrDefault()?.Name}");
+                    var built = File.Exists(Path.Combine(Path.GetDirectoryName(x.Program)!, "built"));
+                    If(built, $"{x.Id}: can be started", () => (Core.Obstacle(x) == "", Core.Obstacle(x)), "not built"); if (!built) P($"{x.Id}: says that it is not set up", Core.Obstacle(x) != "", Core.Obstacle(x));
+                    If(built, $"{x.Id}: trophies", () => { var t = Core.Trophies(x); return (t.Count > 20 && t.All(y => y.Name != "" && y.Picture != null), $"{t.Count}, e.g. {t.FirstOrDefault()?.Name}"); }, "not built");
                 }
                 var hz = (int)Math.Round((double)(Devices.Monitors.FirstOrDefault(m => m.Name == Core.W("monitor")) ?? Devices.Monitors.First(m => m.Primary)).Hz);
                 foreach (var (target, vsync, goal) in new[] { ("30", "1", 30), ("0", "1", 60), ("120", "0", 120), ("240", "0", 240), ("240", "1", Math.Min(240, Math.Max(60, hz))) })
