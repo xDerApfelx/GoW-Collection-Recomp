@@ -7,6 +7,15 @@ static class News
 {
     public static (string Title, string[] Points)[] List =>
     [
+        ("0.5.0",
+        [
+            T("Settings for a single game, clearer steps on the graphics page, and presets that fit your monitor.", "Einstellungen für ein einzelnes Spiel, klarere Stufen auf der Grafik-Seite und Vorgaben passend zum Monitor."),
+            T("Click the version number at the top right: try previews, or go back to any older version.", "Klick oben rechts auf die Versionsnummer: Vorschauen ausprobieren oder zu jeder älteren Version zurück."),
+            T("Hold instead of mash, save export and import, and the game's textures as PNG files.", "Halten statt hämmern, Spielstände aus- und einpacken und die Texturen des Spiels als PNG."),
+            T("New launcher languages: French, Spanish, Italian, Polish and Russian.", "Neue Sprachen im Launcher: Französisch, Spanisch, Italienisch, Polnisch und Russisch."),
+            T("God of War 1: button mashing works above 60 FPS too.", "God of War 1: Hämmern klappt auch über 60 FPS."),
+            T("The games have to be built again once. Settings, saves and mods stay.", "Die Spiele müssen einmal neu gebaut werden. Einstellungen, Spielstände und Mods bleiben."),
+        ]),
         ("0.4.3",
         [
             T("RecompLauncher can set up and start all four games.", "RecompLauncher kann alle vier Spiele einrichten und starten."),

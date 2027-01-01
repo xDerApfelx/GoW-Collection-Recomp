@@ -7,6 +7,8 @@ After this update the games have to be built again once. The launcher offers it.
 ### New
 
 - **Settings for a single game.** A switch on the pages Graphics, Performance, Game and Cheats: turn it on, and what you change there counts for the chosen game only. Off, all four games share their settings as before.
+- **Every version, whenever you like.** Click the version number at the top right: updates, previews that are not fully tested yet, and all older versions. Install any of them, and go back at any time. Your saves are backed up first.
+- **Five more launcher languages:** French, Spanish, Italian, Polish and Russian. They were translated by machine: corrections are welcome. A language is one file in `launcher/languages`, so you can also add your own. English stays the main language. The news on the launcher page and the messages of the setup are in English and German only.
 - **Hold instead of mash** (page Game). When the game wants a button pressed quickly, holding it is enough.
 - **Take your saves with you.** Export them as a ZIP file and import them again, also from a folder. Saves from RPCS3 should fit, but nobody has tested it yet.
 - **Save the game's textures** (page Mods) as PNG files while you play, with a short guide to making your own.
@@ -15,6 +17,8 @@ After this update the games have to be built again once. The launcher offers it.
 
 - **The graphics page says what really happens.** You choose the upscaler and a step such as Performance or Native, and read below what is drawn and what is shown: “Draws 1280 × 720, shows 3840 × 2160”. Only steps that fit your monitor are offered.
 - **New presets: Original, Fast, Balanced, Best picture.** They fit your monitor, say what they do, and one of them is recommended for your graphics card.
+- **An update is installed completely or not at all.** If it stops half-way, everything is put back. Files that a version no longer has are removed, and settings of a newer version survive the way back to an older one.
+- Chains of Olympus has the cover of the American edition.
 - Frame rate, priority and texture memory say which value we recommend.
 - The mods page explains where mods come from, and why those for PS2, PSP and PC do not fit.
 

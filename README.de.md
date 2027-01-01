@@ -14,6 +14,14 @@ Die Originalspiele für PS2 und PSP gehen nicht. Das PS3-Update 01.01 brauchst d
 
 **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
 
+## Neu in 0.5.0
+
+- Klick oben rechts auf die Versionsnummer: Vorschauen ausprobieren oder zu jeder älteren Version zurück
+- Einstellungen für ein einzelnes Spiel, klarere Grafik-Stufen, Vorgaben passend zum Monitor
+- Halten statt hämmern, Spielstände aus- und einpacken, Texturen speichern
+- Neue Sprachen im Launcher: Französisch, Spanisch, Italienisch, Polnisch und Russisch
+- God of War 1: Hämmern klappt auch über 60 FPS
+
 ## Neu in 0.4.3
 
 - [RecompLauncher](https://recomplauncher.com) kann alle vier Spiele einrichten und starten

@@ -127,7 +127,8 @@ Everything else is in the [changelog](CHANGELOG.md).
 **Launcher**
 - Presets that fit your monitor and graphics card, and separate settings for a game if you want them
 - Setup from your own disc folder or ISO, without any other program
-- Updates with one click, in English and German
+- Updates with one click, previews to try, and the way back to any older version
+- In English, German, French, Spanish, Italian, Polish and Russian
 - Reports with logs, for when something goes wrong
 
 ## What you need
@@ -198,11 +199,19 @@ Shaders are not part of it, the game prepares them while it starts.
 The launcher asks GitHub for a new version at every start. It shows what is new and installs it with one click, after
 checking the download. Settings, saves, mods and your built games stay. If an update changes the games themselves, the
 Setup page says so and builds them again. You can turn the check off on the Launcher page.
+Click the version number at the top right to see every version, previews included, and to change to any of them. Going back
+keeps your saves, settings and mods too; the games are then built again.
 Started from RecompLauncher, it does not check: RecompLauncher installs the updates then.
 
 ## Privacy
 
 The launcher sends no usage data. It only asks GitHub for updates, and loads four covers from there once.
+
+## Translations
+
+A language is one file in [launcher/languages](launcher/languages): English on the left, the translation on the right. The
+present ones were made by machine, so corrections are very welcome. For a new language, copy a file, name it after the
+language (`pt.json`) and put it into the same folder: the launcher offers it at once. Whatever is missing appears in English.
 
 ## Help and feedback
 
