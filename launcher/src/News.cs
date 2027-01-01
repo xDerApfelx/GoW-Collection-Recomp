@@ -7,6 +7,15 @@ static class News
 {
     public static (string Title, string[] Points)[] List =>
     [
+        ("0.4.0",
+        [
+            T("Setup shows what it is doing, with time and percent for each game. You can use the other pages meanwhile.", "Die Einrichtung zeigt, was sie gerade macht, mit Zeit und Prozent für jedes Spiel. Die anderen Seiten bleiben benutzbar."),
+            T("A wrong folder is noticed as soon as you choose it.", "Ein falscher Ordner wird sofort beim Auswählen bemerkt."),
+            T("Each game has its own picture, taken from your own copy.", "Jedes Spiel hat ein eigenes Bild, aus deiner eigenen Kopie."),
+            T("FSR 4 on Radeon RX 6000 and newer, FSR 3.1 as its own choice and as automatic replacement.", "FSR 4 ab Radeon RX 6000, FSR 3.1 einzeln wählbar und als automatischer Ersatz."),
+            T("Settings show the value of the original game.", "Die Einstellungen zeigen den Wert des Originalspiels."),
+            T("About 0.5 GB less space needed after the setup.", "Nach der Einrichtung rund 0,5 GB weniger Platzbedarf."),
+        ]),
         ("0.3.0",
         [
             T("Setup in the launcher: folder, jailbreak folder or decrypted ISO, program files are decrypted automatically.", "Einrichtung im Launcher: Ordner, Jailbreak-Ordner oder entschlüsselte ISO, die Programme werden automatisch entschlüsselt."),

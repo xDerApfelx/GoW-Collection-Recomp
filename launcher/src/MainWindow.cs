@@ -44,7 +44,8 @@ sealed partial class MainWindow : Window
         PreviewKeyDown += KeyPressed; PreviewMouseDown += MousePressed;
         timer.Tick += (_, _) => OnTick();
         SourceInitialized += (_, _) => { var on = 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(this).Handle, 20, ref on, 4); };   // dark title bar
-        Closed += (_, _) => { timer.Stop(); pad?.Dispose(); };
+        Closing += (_, e) => e.Cancel = setup != null && !Ask(T("The setup is still running. Stop it and close the launcher? It continues where it was the next time you start it.", "Die Einrichtung läuft noch. Abbrechen und den Launcher schließen? Beim nächsten Start geht sie dort weiter."));
+        Closed += (_, _) => { timer.Stop(); pad?.Dispose(); setup?.Kill(true); };
         foreach (var s in Games)   // is a game from before still running (the launcher was closed)?
             foreach (var p in Process.GetProcessesByName(s.Id))
                 try { if (gameProcess == null && string.Equals(p.MainModule?.FileName, s.Program, StringComparison.OrdinalIgnoreCase)) { _ = p.SafeHandle; gameProcess = p; runningGame = s; gameSince = p.StartTime; } }
@@ -146,7 +147,7 @@ sealed partial class MainWindow : Window
             r.Children.Add(k);
         }
         g.Children.Add(r);
-        var v = Txt($"v{Core.Version}  ·  Windows", 13, P("Muted")); v.HorizontalAlignment = HorizontalAlignment.Right; v.Margin = new(0, 0, 18, 0);
+        var v = setupTab = Txt("", 13, P("Muted")); ShowSetup(); v.HorizontalAlignment = HorizontalAlignment.Right; v.Margin = new(0, 0, 18, 0);
         g.Children.Add(v);
         return g;
     }
@@ -235,11 +236,12 @@ sealed partial class MainWindow : Window
     void PlayGame()
     {
         if (gameProcess != null || Obstacle(Selected) != "") return;
+        if (setup != null && !setupDone.Contains(Selected.Id)) { Tell(T($"{Selected.Name} may still be built again by the running setup. Please wait until it is done.", $"{Selected.Name} wird von der laufenden Einrichtung vielleicht noch neu gebaut. Bitte warte, bis sie fertig ist.")); return; }
         pad?.Dispose(); pad = null;   // the controller belongs to the game now
         runningGame = Selected; gameSince = DateTime.Now;
         try { gameProcess = StartGame(runningGame); }
         catch { runningGame = null; throw; }
-        if (W("on_start") == "close") { Close(); return; }
+        if (W("on_start") == "close" && setup == null) { Close(); return; }
         Rebuild();
         if (W("on_start") == "minimize") WindowState = WindowState.Minimized;
     }
@@ -265,6 +267,7 @@ sealed partial class MainWindow : Window
     int counter;
     void OnTick()
     {
+        if (setup != null && counter % 30 == 15) ShowSetup();   // the elapsed time
         if (++counter % 30 == 0 && gameProcess != null)
         {
             if (gameProcess.HasExited) { GameEnded(); return; }

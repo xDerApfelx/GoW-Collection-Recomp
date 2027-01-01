@@ -31,8 +31,9 @@ played one to the end yet, so expect bugs. Please [report them](../../issues/new
 
 ## What you need
 
-- Windows 10 or 11 (64 bit) and a graphics card with DirectX 12. FSR 4 needs a Radeon RX 9000.
-- One or both **European** discs in their original version 01.00. US discs, Asian discs and the PSN versions do not work.
+- Windows 10 or 11 (64 bit) and a graphics card with DirectX 12. FSR 4 needs a Radeon RX 6000 or newer; every other card gets FSR 3.1 by itself.
+- One or both **European** discs in their original version 01.00. Only these have been tested.
+  Other editions contain different programs; see [Other editions](#other-editions).
 - About 4 GB of free space, plus the size of the ISO if you use one (up to 22 GB), and an internet connection for the setup
 
 Nothing else. No emulator, no Python, no compiler: the launcher brings or downloads what it needs into its own folder.
@@ -46,21 +47,33 @@ Nothing else. No emulator, no Python, no compiler: the launcher brings or downlo
 | Decrypted ISO (`.dec.iso`, or an `.iso` that is already decrypted) | Yes | Choose the file. It is unpacked once; afterwards you may delete the ISO. |
 | Encrypted ISO (for example a Redump image) | Not directly | Decrypt it first with its disc key. The setup recognises it and tells you. |
 | The disc itself | Not directly | Make a folder with [PS3 Disc Dumper](https://github.com/13xforever/ps3-disc-dumper) and a compatible Blu-ray drive. |
-| PSN download (`.pkg`), US or Asian disc | No | These contain different programs. |
+| PSN download (`.pkg`), US or Asian disc | Not yet | See [Other editions](#other-editions). |
 
 Two kinds of encryption are often mixed up. A "decrypted" folder or ISO only has the *disc* encryption removed. The
 four programs on it (`GOW1.self`, `GOW2.self`, `coo.ppu.self`, `gos.ppu.self`) are still encrypted. The setup takes
 care of that by itself.
+
+### Other editions
+
+We only own the two European discs, so nothing else has ever been tested. The US, Asian and PSN editions contain
+different programs, and our changes are made for exact places in the European ones. The launcher therefore recognises
+another edition, names it and stops, instead of building a broken game. Please
+[report it](../../issues/new/choose) with the line the launcher shows: that is how support can be added.
 
 ## Setup
 
 1. Download the ZIP from [Releases](../../releases/latest) and unpack it to a folder of its own with a short path, for example `C:\Games\GoW`.
 2. Start `God of War Collection.exe`, pick a game and click **SET UP**. Windows may warn about an unknown program: **More info**, **Run anyway**.
 3. Choose the folder or ISO of each collection you have. One is enough.
-4. Click **Start setup**. The first time it downloads about 0.4 GB of free tools, then it builds every game in a few minutes.
+4. Click **Start setup**. The first time it downloads about 0.4 GB of free tools, then it builds every game in a few minutes. The page shows each step and each game in percent; you can use the other pages meanwhile.
 5. Play. If the setup stops, starting it again continues where it was.
 
-Everything stays in this folder. All saves are in `saves`, mods go to `mods`, screenshots to `screenshots`.
+Everything stays in the launcher's own folder; your copy of the games is only read. All saves are in `saves`, mods go to
+`mods/<game>`, screenshots to `screenshots`. **Your saves are in this folder too:** copy `saves` somewhere else before
+you delete it.
+
+The long part is compiling: each game is about a million lines of C++ that are turned into a Windows program once.
+Shaders are not part of it, the game prepares them while it starts.
 
 ## Updates
 
@@ -83,7 +96,8 @@ reports from NVIDIA and Intel are especially welcome.
 
 | Message | Meaning |
 |---|---|
-| Only the European discs BCES00791 and BCES01277 work | The copy is a different edition. |
+| ... has never been tested | The copy is a different edition, see [Other editions](#other-editions). |
+| Several games in this folder | Choose the folder of one collection, not the folder above it. |
 | Still encrypted, decrypt the ISO first | The disc encryption is still there, see the table above. |
 | A changed program or a different version | The program file was patched, as in some jailbreak copies, or is not version 01.00. |
 | A step failed | Report it with the ZIP from the Support page. It holds `work/setup.log`. |
@@ -111,6 +125,10 @@ python -m unittest discover tests               # tests of the setup
 ```
 
 Visual Studio is not needed. Never add game files, decrypted programs or generated code to a pull request.
+
+## Made with AI
+
+Large parts of this project were written with the help of Claude, an AI by Anthropic, and tested by a person on a real PC.
 
 ## Credits and licence
 

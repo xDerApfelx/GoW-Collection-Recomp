@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Setup shows what it is doing, with time and percent for each game. Other pages can be used meanwhile, closing asks first
+- A wrong folder is noticed as soon as it is chosen; other editions are named, with a request to report them
+- Each game has its own picture in the launcher, taken from your own copy
+- FSR 4 on Radeon RX 6000 and newer, and FSR 3.1 as its own choice. If FSR 4 does not start, FSR 3.1 takes over
+- Settings show the value of the original game
+- The setup needs about 0.5 GB less space afterwards
+- Fixed: the setup could stop with "file in use" while the launcher was open
+
+After this update the games are built again once. Settings and saves stay.
+
 ## 0.3.0
 
 First public version.

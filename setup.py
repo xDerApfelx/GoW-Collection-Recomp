@@ -5,7 +5,7 @@
 A copy can be an extracted disc folder, a jailbreak folder (both hold PS3_GAME) or a decrypted ISO. Folders are
 only read, never changed. An ISO is unpacked to work/disc, which needs as much free space as the ISO itself.
 Running it again continues where it stopped. Everything it does is written to work/setup.log."""
-import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, urllib.request, zipfile
+import argparse, hashlib, json, math, os, queue, re, shutil, struct, subprocess, sys, threading, time, urllib.request, zipfile, zlib
 import _winapi
 from pathlib import Path
 
@@ -44,16 +44,16 @@ def say(text):
 
 
 class Progress:
-    """Prints percentages in steps of 2: a line each for the launcher, one line that counts up in a terminal."""
+    """Prints the percentage and what is being done: a line each for the launcher, one line that changes in a terminal."""
     def __init__(self, total):
-        self.total, self.shown = max(1, total), -1
+        self.total, self.shown = max(1, total), None
 
-    def at(self, done):
-        percent = min(100, done * 100 // self.total) // 2 * 2
-        if percent != self.shown:
-            self.shown = percent
-            end = '\n' if percent == 100 or not sys.stdout.isatty() else '\r'
-            print(f'   {percent} %', end=end, flush=True)
+    def at(self, done, detail=''):
+        percent = min(100, int(done * 100 / self.total))
+        if (percent, detail) != self.shown:
+            self.shown = percent, detail
+            line = f'   {percent} %  {detail}'.rstrip()
+            print(line.ljust(100), end='\r', flush=True) if sys.stdout.isatty() and percent < 100 else print(line, flush=True)
 
 
 def sha256(path):
@@ -75,7 +75,7 @@ def download(url, want=None, name=None):
                 f.write(b)
                 done += len(b)
                 if p.total > 1:
-                    p.at(done)
+                    p.at(done, T(f'{done >> 20} of {p.total >> 20} MB', f'{done >> 20} von {p.total >> 20} MB'))
         part.replace(target)
     if want and sha256(target) != want:
         target.unlink()
@@ -83,12 +83,13 @@ def download(url, want=None, name=None):
     return target
 
 
-def unpack(archive, target, part=''):
+def unpack(archive, target, part='', without=()):
     """Unpacks a ZIP whose files are all in one top folder, without that folder. part: only this folder of it."""
+    say(T(f'   Unpacking {archive.name}', f'   Entpacke {archive.name}'))
     tmp = target.with_name(target.name + '.new')
     shutil.rmtree(tmp, ignore_errors=True)
     with zipfile.ZipFile(archive) as z:
-        z.extractall(tmp, [n for n in z.namelist() if n.startswith(part)])
+        z.extractall(tmp, [n for n in z.namelist() if n.startswith(part) and not any(f'/{w}/' in n for w in without)])
     target.parent.mkdir(parents=True, exist_ok=True)
     (tmp / part if part else next(tmp.iterdir())).rename(target)
     shutil.rmtree(tmp)
@@ -97,7 +98,8 @@ def unpack(archive, target, part=''):
 def tools():
     if not (DEPS / 'llvm-mingw').exists():
         unpack(download(GITHUB + 'mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip',
-                        '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'), DEPS / 'llvm-mingw')
+                        '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'), DEPS / 'llvm-mingw',
+               without=('armv7-w64-mingw32', 'i686-w64-mingw32', 'aarch64-w64-mingw32'))   # other processors, 0.2 GB
     if not (DEPS / 'SDL2-2.32.10').exists():
         unpack(download(GITHUB + 'libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip',
                         'af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e'), DEPS / 'SDL2-2.32.10')
@@ -112,6 +114,7 @@ def tools():
     for name, part, url, want in WHEELS:
         if not (DEPS / name).exists():
             unpack(download(PYPI + url, want), DEPS / name, part)
+    shutil.rmtree(CACHE, ignore_errors=True)   # 0.3 GB, all of it unpacked now
 
 
 WHEELS = (
@@ -188,25 +191,127 @@ def translate(game):
     for f in (ROOT / 'translate-game.py', *sorted((KIT / 'ps3kit/tools').rglob('*.py'))):
         h.update(f.read_bytes())
     if not made.exists() or made.read_text() != h.hexdigest():
-        call(sys.executable, '-X', 'utf8', ROOT / 'translate-game.py', game)
+        call(sys.executable, '-X', 'utf8', ROOT / 'translate-game.py', game, game=game, end=15)
         made.write_text(h.hexdigest())
 
 
-def call(*command):
-    """Runs a program. Its output goes to the log, of which only the progress is shown."""
+STEPS = {   # tool -> how far the translation is when it starts, and what it does
+    'ppu_loader.py': (0, 'Reading the program', 'Lese das Programm'),
+    'find_functions.py': (.02, 'Finding its functions', 'Suche seine Funktionen'),
+    'ppu_lifter.py': (.2, 'Translating the program to C++', 'Übersetze das Programm in C++'),
+    'extract_spu_images.py': (.65, 'Finding the code for the second processor (SPU)', 'Suche den Code für den zweiten Prozessor (SPU)'),
+    'build_spu_workloads.py': (.7, 'Translating the code for the SPU', 'Übersetze den Code für die SPU'),
+    'lift_jobmods.py': (.88, 'Translating the sound mixer', 'Übersetze den Tonmischer'),
+}
+
+
+class Work:
+    """How far one game is, from the output of the translator and of ninja. Nearly all files are done in seconds, and the
+    few with the translated program take most of the time: they count by the time they usually need, so the bar keeps moving."""
+    def __init__(self, big, clock=time.monotonic):
+        self.big, self.clock, self.jobs, self.each = max(1, big), clock, 1, 40.0
+        self.share, self.detail, self.files, self.bigs, self.started = 0.0, '', (0, 1), 0, None
+
+    def line(self, line):
+        if m := re.match(r'> (\S+)', line):
+            if m[1] in STEPS:
+                self.share, self.detail = STEPS[m[1]][0], T(*STEPS[m[1]][1:])
+        elif m := re.match(r'jobs (\d+)', line):
+            self.jobs = int(m[1])
+            self.started = [self.clock()] * min(self.jobs, self.big)
+        elif (m := re.match(r'\[(\d+)/(\d+)\] ((?:Building|Linking) .*)', line)) and self.started is not None:
+            self.files = int(m[1]), int(m[2])
+            name = re.split(r'[\\/ ]', m[3])[-1].removesuffix('.obj')
+            self.detail = T(f'Compiled {name} ({m[1]} of {m[2]})', f'{name} kompiliert ({m[1]} von {m[2]})')
+            if name.startswith('ppu_recomp_') and self.started:
+                self.bigs += 1
+                self.each = max(5.0, self.clock() - self.started.pop(0))
+                if self.bigs + len(self.started) < self.big:
+                    self.started.append(self.clock())
+        self.tick()
+
+    def tick(self):
+        if self.started is not None:
+            part = self.bigs + sum(.9 * (1 - math.exp(-1.5 * (self.clock() - s) / self.each)) for s in self.started)
+            self.share = max(self.share, .1 * self.files[0] / self.files[1] + .88 * min(1, part / self.big))
+            if self.started and self.files[0] - self.bigs >= self.files[1] - self.big - 1:   # only these and the linking are left
+                self.detail = T(f'Compiling the largest files: {self.bigs} of {self.big} done', f'Kompiliere die größten Dateien: {self.bigs} von {self.big} fertig')
+
+
+def call(*command, game, start=0, end=100):
+    """Runs a program. Its output goes to the log; shown is how far the game is, from start to end percent."""
     log('> ' + ' '.join(str(c) for c in command))
     env = {**os.environ, 'GOW_PYTHON': sys.executable, 'PYTHONUTF8': '1'}
     p = subprocess.Popen([str(c) for c in command], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    progress = None
+    lines = queue.Queue()
+
+    def read():
+        for x in p.stdout:
+            lines.put(x)
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    progress, work = Progress(100), Work(len(list((ROOT / 'games' / game / 'src').glob('ppu_recomp_*.cpp'))))
     with open(WORK / 'setup.log', 'ab') as f:
-        for line in p.stdout:
+        while True:
+            try:
+                line = lines.get(timeout=1)
+            except queue.Empty:
+                line = b''
+            if line is None:
+                break
             f.write(line)
-            if m := re.match(rb'\[(\d+)/(\d+)\] ', line):
-                if not progress or progress.total != int(m[2]):
-                    progress = Progress(int(m[2]))
-                progress.at(int(m[1]))
+            work.line(line.decode('utf8', 'replace').strip())
+            progress.at(start + (end - start) * min(.99, work.share), work.detail)
     if p.wait():
         raise SetupError(T(f'A step failed (code {p.returncode}). The details are in {WORK / "setup.log"}.', f'Ein Schritt ist gescheitert (Code {p.returncode}). Einzelheiten stehen in {WORK / "setup.log"}.'))
+
+
+# ---- A picture for each game -----------------------------------------------------------------------------------------
+def film_in_archive(path, name, limit=60 << 20):
+    """The beginning of one file in a PSARC archive."""
+    with open(path, 'rb') as f:
+        magic, _, _, toc, entry, count, block, _ = struct.unpack('>4sI4s5I', f.read(32))
+        if magic != b'PSAR' or entry != 30:
+            raise ValueError('not a PSARC archive')
+        table = f.read(toc - 32)
+        width = 2 if block <= 1 << 16 else 3 if block <= 1 << 24 else 4
+        sizes = table[count * entry:]
+
+        def read(i, limit):
+            first, size, at = struct.unpack_from('>I', table, i * entry + 16)[0], *(int.from_bytes(table[i * entry + o:i * entry + o + 5], 'big') for o in (20, 25))
+            size, out = min(size, limit), b''
+            f.seek(at)
+            while len(out) < size:
+                n = int.from_bytes(sizes[first * width:first * width + width], 'big')
+                data = f.read(n or block)
+                if not data:
+                    raise ValueError('the archive ends too early')
+                out += zlib.decompress(data) if n and data[:1] == b'\x78' else data
+                first += 1
+            return out[:size]
+        return read(read(0, 1 << 24).decode().split('\n').index(name) + 1, limit)
+
+
+def picture(game):
+    """work/launcher/<game>_card.jpg, cut from one of the game's own films: a disc has only one picture for both games."""
+    g = GAMES[game]
+    film, name, at, x = g['picture']
+    source, target = WORK / 'disc' / g['disc'] / 'PS3_GAME/USRDIR' / film, WORK / 'launcher' / f'{game}_card.jpg'
+    if target.exists():
+        return
+    try:
+        target.parent.mkdir(exist_ok=True)
+        data = film_in_archive(source, name) if name else None
+        part = target.with_name(target.name + '.new.jpg')
+        p = subprocess.run([str(DEPS / 'ffmpeg/bin/ffmpeg.exe'), '-v', 'error', '-y', '-f', *(('mpegvideo', '-i', '-') if name else ('mpeg', '-i', str(source))), '-an', '-ss', str(at),
+                            '-vf', f'crop=iw:min(ih\\,iw*0.7):0:0,scale=1280:720,crop=540:720:740*{x}:0,scale=720:960', '-frames:v', '1', '-update', '1', '-q:v', '3', str(part)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120, **({'input': data} if name else {'stdin': subprocess.DEVNULL}))
+        if part.exists() and part.stat().st_size:
+            part.replace(target)
+        else:
+            log(p.stderr.decode('utf8', 'replace'))
+    except (OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError) as e:   # only a picture: the launcher shows the disc's then
+        log(f'No picture for {game}: {e}')
 
 
 # ---- Your copy of the games ------------------------------------------------------------------------------------------
@@ -285,14 +390,18 @@ class Iso:
                         out.write(b)
                         n -= len(b)
                         done += len(b)
-                        progress.at(done)
+                        progress.at(done, name)
 
 
 class Folder:
     def __init__(self, path):
-        for p in (path, path.parent, path.parent.parent, *(x for x in path.iterdir() if x.is_dir())):   # the folder itself, one inside, or one around it
-            if (p / 'PS3_GAME/PARAM.SFO').exists():
-                self.path = p
+        around = path, path.parent, path.parent.parent   # the folder itself or one inside it
+        for places in around, path.iterdir():
+            found = [p for p in places if (p / 'PS3_GAME/PARAM.SFO').exists()]
+            if len(found) > 1 and places is not around:
+                raise SetupError(T(f'There are {len(found)} games in {path}. Choose the folder of one game.', f'In {path} liegen {len(found)} Spiele. Wähle den Ordner eines Spiels.'))
+            if found:
+                self.path = found[0]
                 return
         raise SetupError(T(f'There is no PS3_GAME folder in {path}.', f'In {path} gibt es keinen Ordner PS3_GAME.'))
 
@@ -303,39 +412,55 @@ class Folder:
         return (self.path / name).exists()
 
 
-def title_id(sfo):
-    """TITLE_ID from a PARAM.SFO."""
+def about(sfo):
+    """The texts in a PARAM.SFO, such as TITLE_ID, TITLE and VERSION."""
     if sfo[:4] != b'\0PSF':
         raise SetupError(T('This copy is still encrypted. An ISO has to be decrypted first (.dec.iso), see README.', 'Diese Kopie ist noch verschlüsselt. Eine ISO muss erst entschlüsselt werden (.dec.iso), siehe README.'))
     keys, data, n = struct.unpack_from('<3I', sfo, 8)
+    found = {}
     for i in range(n):
-        k, _, size, _, o = struct.unpack_from('<HHIII', sfo, 20 + i * 16)
-        if sfo[keys + k:].split(b'\0', 1)[0] == b'TITLE_ID':
-            return sfo[data + o:data + o + size].rstrip(b'\0').decode('ascii', 'replace')
-    return '?'
+        k, kind, size, _, o = struct.unpack_from('<HHIII', sfo, 20 + i * 16)
+        if kind != 0x404:   # a number
+            found[sfo[keys + k:].split(b'\0', 1)[0].decode('ascii', 'replace')] = ' '.join(sfo[data + o:data + o + size].split(b'\0', 1)[0].decode('utf8', 'replace').split())
+    return found
 
 
-def take(path):
-    """Checks one copy and makes it available as work/disc/<disc>/PS3_GAME. Returns the disc's ID."""
+def identify(path):
+    """Opens one copy and checks that it can be used. Returns (source, disc ID)."""
     path = Path(path)
     if not path.exists():
         raise SetupError(T(f'Not found: {path}', f'Nicht gefunden: {path}'))
     try:
         source = Folder(path) if path.is_dir() else Iso(path)
+        if not source.has('PS3_GAME/PARAM.SFO'):
+            raise SetupError(T(f'There is no PS3 game in {path.name}.', f'In {path.name} ist kein PS3-Spiel.'))
+        info = about(source.open('PS3_GAME/PARAM.SFO'))
     except (struct.error, IndexError, UnicodeDecodeError):
-        raise SetupError(T('The ISO image is damaged.', 'Die ISO ist beschädigt.')) from None
-    if not source.has('PS3_GAME/PARAM.SFO'):
-        raise SetupError(T(f'There is no PS3 game in {path.name}.', f'In {path.name} ist kein PS3-Spiel.'))
-    disc = title_id(source.open('PS3_GAME/PARAM.SFO'))
+        raise SetupError(T('This copy is damaged.', 'Diese Kopie ist beschädigt.')) from None
+    disc, title = info.get('TITLE_ID', '?'), info.get('TITLE', '?')
     games = [g for g in GAMES.values() if g['disc'] == disc]
     if not games:
-        raise SetupError(T(f'{path.name} is {disc}. Only the European discs BCES00791 and BCES01277 work.', f'{path.name} ist {disc}. Nur die europäischen Discs BCES00791 und BCES01277 gehen.'))
+        what = f'{title} ({disc}, version {info.get("VERSION", "?")})'
+        if re.search(r'god of war\W*(collection|origins)', title, re.I):
+            raise SetupError(T(f'This is {what}, another edition of the collection. It has never been tested, and it contains different programs than the European discs BCES00791 and BCES01277, so it cannot be built yet. '
+                               'Please report it on the Support page with this line: then support for it can be added.',
+                               f'Das ist {what}, eine andere Ausgabe der Collection. Sie wurde noch nie getestet und enthält andere Programme als die europäischen Discs BCES00791 und BCES01277. Deshalb lässt sie sich noch nicht bauen. '
+                               'Bitte melde sie auf der Hilfe-Seite mit dieser Zeile, dann kann sie dazukommen.'))
+        raise SetupError(T(f'This is {what}. The launcher needs God of War Collection (BCES00791) or God of War Collection: Volume II (BCES01277).',
+                           f'Das ist {what}. Der Launcher braucht God of War Collection (BCES00791) oder God of War Collection: Volume II (BCES01277).'))
     for g in games:
         name = 'PS3_GAME/USRDIR/' + g['self']
         if not source.has(name):
             raise SetupError(T(f'{g["self"]} is missing in {path.name}.', f'{g["self"]} fehlt in {path.name}.'))
         if source.open(name)[:4] not in (b'SCE\0', b'\x7fELF'):
             raise SetupError(T(f'{path.name} is still encrypted. Decrypt the ISO first (.dec.iso), see README.', f'{path.name} ist noch verschlüsselt. Die ISO erst entschlüsseln (.dec.iso), siehe README.'))
+    return source, disc
+
+
+def take(path):
+    """Checks one copy and makes it available as work/disc/<disc>/PS3_GAME. Returns the disc's ID."""
+    source, disc = identify(path)
+    path = Path(path)
     target = WORK / 'disc' / disc
     there = target / 'PS3_GAME'
     target.mkdir(parents=True, exist_ok=True)
@@ -354,7 +479,7 @@ def take(path):
         say(T(f'   Unpacking {path.name}', f'   Entpacke {path.name}'))
         source.unpack(target)
         (target / 'complete').touch()
-    say(f'   {disc}: ' + ', '.join(g['name'] for g in games))
+    say(f'   {disc}: ' + ', '.join(g['name'] for g in GAMES.values() if g['disc'] == disc))
     return disc
 
 
@@ -409,7 +534,12 @@ def main():
     p.add_argument('--games', help='only these, for example gow1,gos', type=lambda s: s.split(','))
     p.add_argument('--check', action='store_true', help='only check and decrypt, do not build')
     p.add_argument('--german', action='store_true', help='messages in German')
+    p.add_argument('--identify', action='store_true', help='only print which disc a copy is')
     a = p.parse_args()
+    if a.identify:
+        for c in a.copy:
+            print(identify(c)[1])
+        return
     if unknown := set(a.games or []) - set(GAMES):
         raise SetupError(f'Unknown game: {", ".join(unknown)}')
     WORK.mkdir(exist_ok=True)
@@ -431,12 +561,14 @@ def main():
     for g in games:
         decrypt(g)
         say(f'   {GAMES[g]["name"]}: ok')
+        if not a.check:
+            picture(g)
     if a.check:
         return
     for n, g in enumerate(games, 1):
         say(T('[4/4] Building ', '[4/4] Baue ') + f'{GAMES[g]["name"]} ({n}/{len(games)})')
         translate(g)
-        call('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ROOT / 'build-game.ps1', g)
+        call('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ROOT / 'build-game.ps1', g, game=g, start=15)
     say(T('Done.', 'Fertig.'))
 
 

@@ -1465,7 +1465,7 @@ index 0000000..3cd4029
 +    return 1;
 +}
 diff --git a/ps3kit/libs/video/rsx_fsr3.h b/ps3kit/libs/video/rsx_fsr3.h
-index 55a0c8d..73762fa 100644
+index 55a0c8d..3757720 100644
 --- a/ps3kit/libs/video/rsx_fsr3.h
 +++ b/ps3kit/libs/video/rsx_fsr3.h
 @@ -63,12 +63,15 @@ static struct {
@@ -1636,7 +1636,28 @@ index 55a0c8d..73762fa 100644
      s_fsr3.ui_reg = res != NULL;
      return 1;
  }
-@@ -931,7 +973,7 @@ static void fsr3_scale_init(ID3D12Device* dev, ID3D12CommandQueue* q, unsigned r
+@@ -921,6 +963,20 @@ static void fsr3_jitter_set(void)
+     if (s_fsr3.Query(&s_fsr3.up_ctx, &q.header) != FFX_API_RETURN_OK) s_fsr3.jx = s_fsr3.jy = 0;
+ }
+ 
++/* The id of the newest FSR 3.x in AMD's DLL (0: none). FSR 4 needs a card and a driver with it; 3.1 runs everywhere. */
++static uint64_t fsr3_plain_version(ID3D12Device* dev)
++{
++    uint64_t ids[16], n = 16; const char* names[16]; memset(names, 0, sizeof names);
++    struct ffxQueryDescGetVersions q; memset(&q, 0, sizeof q);
++    q.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS; q.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
++    q.device = dev; q.outputCount = &n; q.versionIds = ids; q.versionNames = names;
++    if (s_fsr3.Query(NULL, &q.header) != FFX_API_RETURN_OK) return 0;
++    uint64_t best = 0; const char* name = "";
++    for (uint64_t i = 0; i < n && i < 16; i++)
++        if (names[i] && names[i][0] == '3' && strcmp(names[i], name) > 0) { best = ids[i]; name = names[i]; }
++    return best;
++}
++
+ /* After the swap chain is made: the upscaler's context for render rw x rh -> the swap chain's bw x bh. */
+ static void fsr3_scale_init(ID3D12Device* dev, ID3D12CommandQueue* q, unsigned rw, unsigned rh, unsigned bw, unsigned bh)
+ {
+@@ -931,7 +987,7 @@ static void fsr3_scale_init(ID3D12Device* dev, ID3D12CommandQueue* q, unsigned r
      /* af-10: from a smaller picture (e.g. 1280x720 -> 2560x1440) Kratos still breaks up in fights even with the
       * objects' motion (their motion comes from the title's 640x360 blur pass: too coarse); MEASURED no speed gain on a
       * fast PC either. Only native AA (same size in and out) by default; FSR3_SCALE_FORCE=1 allows it (tests). */
@@ -1645,7 +1666,25 @@ index 55a0c8d..73762fa 100644
          printf("[fsr3] upscaling off: %ux%u -> %ux%u would upscale; only native AA (render = output, e.g. the default 2x "
                 "picture on a 1440p screen) is on offer (FSR3_SCALE_FORCE=1 for tests)\n", rw, rh, bw, bh);
          return;
-@@ -1013,11 +1055,11 @@ static int fsr3_upscale(ID3D12GraphicsCommandList* l, ID3D12Resource* src, unsig
+@@ -954,7 +1010,17 @@ static void fsr3_scale_init(ID3D12Device* dev, ID3D12CommandQueue* q, unsigned r
+     ud.maxRenderSize.width = rw; ud.maxRenderSize.height = rh;
+     ud.maxUpscaleSize.width = bw; ud.maxUpscaleSize.height = bh;
+     ud.header.pNext = &uv.header; uv.header.pNext = &be.header;
++    /* FSR3_VERSION=3: never FSR 4. Otherwise AMD's DLL picks, and 3.1 is the second try if that one does not start. */
++    struct ffxOverrideVersion ov; memset(&ov, 0, sizeof ov);
++    ov.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION;
++    const char* wanted = getenv("FSR3_VERSION");
++    if (wanted && wanted[0] == '3' && (ov.versionId = fsr3_plain_version(dev)) != 0) be.header.pNext = &ov.header;
+     ffxReturnCode_t rc = s_fsr3.Create(&s_fsr3.up_ctx, &ud.header, NULL);
++    if (rc != FFX_API_RETURN_OK && !ov.versionId && (ov.versionId = fsr3_plain_version(dev)) != 0) {
++        printf("[fsr3] the card's own FSR did not start (ffx %u): trying FSR 3.1\n", (unsigned)rc);
++        be.header.pNext = &ov.header; s_fsr3.up_ctx = NULL;
++        rc = s_fsr3.Create(&s_fsr3.up_ctx, &ud.header, NULL);
++    }
+     if (rc != FFX_API_RETURN_OK) { printf("[fsr3] upscaling off: context not made (ffx %u)\n", (unsigned)rc); return; }
+     D3D12_HEAP_PROPERTIES hp; memset(&hp, 0, sizeof hp); hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+     D3D12_RESOURCE_DESC rd; memset(&rd, 0, sizeof rd);
+@@ -1013,11 +1079,11 @@ static int fsr3_upscale(ID3D12GraphicsCommandList* l, ID3D12Resource* src, unsig
  {
      if (dlss_sr_active()) return dlss_sr_upscale(l, src, sw, sh);
      if (!s_fsr3.scale_on || s_fsr3.rest || !s_fsr3.have || !s_fsr3.rawdepth || !s_fsr3.pso) { s_fsr3.win_up_skip++; s_fsr3.up_prev_ok = 0; return 0; }
@@ -1659,7 +1698,7 @@ index 55a0c8d..73762fa 100644
          s_fsr3.win_up_skip++; return 0;
      }
      const int reset = fsr3_frame_camera() || !s_fsr3.up_prev_ok;
-@@ -1034,7 +1076,7 @@ static int fsr3_upscale(ID3D12GraphicsCommandList* l, ID3D12Resource* src, unsig
+@@ -1034,7 +1100,7 @@ static int fsr3_upscale(ID3D12GraphicsCommandList* l, ID3D12Resource* src, unsig
      u.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
      u.commandList = l;
      u.color = fsr3_res(src, sw, sh, fmt); u.color.description.usage = FFX_API_RESOURCE_USAGE_READ_ONLY;

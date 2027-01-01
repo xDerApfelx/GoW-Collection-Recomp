@@ -18,7 +18,11 @@ if ($Configure -or -not (Test-Path "$r/build/$Game/build.ninja")) {
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # The large translated files need 2-4 GB of RAM each.
 $jobs = [int][Math]::Max(1, [Math]::Min([Math]::Min(7, $env:NUMBER_OF_PROCESSORS), [Math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 4GB)))
+"jobs $jobs"   # setup.py reads this
 ninja -C "$r/build/$Game" -j $jobs -k 0 $Game
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-Copy-Item "$r/deps/ffmpeg/bin/avcodec-63.dll", "$r/deps/ffmpeg/bin/avutil-61.dll", "$r/deps/ffmpeg/bin/swresample-7.dll", "$r/deps/SDL2-2.32.10/lib/x64/SDL2.dll" "$r/build/$Game/"
+foreach ($f in "ffmpeg/bin/avcodec-63.dll", "ffmpeg/bin/avutil-61.dll", "ffmpeg/bin/swresample-7.dll", "SDL2-2.32.10/lib/x64/SDL2.dll") {
+    $from = [IO.FileInfo]"$r/deps/$f"; $to = [IO.FileInfo]"$r/build/$Game/$($from.Name)"
+    if (-not $to.Exists -or $to.Length -ne $from.Length -or $to.LastWriteTimeUtc -ne $from.LastWriteTimeUtc) { Copy-Item $from.FullName $to.FullName }   # the same file may be in use
+}
 Set-Content "$r/build/$Game/built" (Get-Date -Format s)   # the launcher offers to build again when its sources are newer

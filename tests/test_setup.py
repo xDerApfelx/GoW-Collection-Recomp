@@ -1,14 +1,20 @@
 """Tests for setup.py with small made-up discs: python -m unittest discover tests"""
-import contextlib, hashlib, io, os, struct, sys, tempfile, unittest
+import contextlib, hashlib, io, os, struct, sys, tempfile, time, unittest, zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import setup
 
 
-def sfo(title):
-    keys, data = b'TITLE_ID\0\0\0\0', title.encode().ljust(16, b'\0')
-    return b'\0PSF' + struct.pack('<4I', 0x101, 36, 36 + len(keys), 1) + struct.pack('<HHIII', 0, 0x204, len(title) + 1, 16, 0) + keys + data
+def sfo(disc, title='God of War\u00ae Collection'):
+    values = {b'TITLE': title.encode(), b'TITLE_ID': disc.encode(), b'VERSION': b'01.00'}
+    keys = b''.join(k + b'\0' for k in values)
+    entries, data = b'', b''
+    for k, v in values.items():
+        entries += struct.pack('<HHIII', keys.index(k + b'\0'), 0x204, len(v) + 1, 64, len(data))
+        data += v.ljust(64, b'\0')
+    at = 20 + len(entries)
+    return b'\0PSF' + struct.pack('<4I', 0x101, at, at + len(keys), len(values)) + entries + keys + data
 
 
 def iso(files, joliet=True, split=None):
@@ -124,10 +130,16 @@ class Setup(unittest.TestCase):
         self.disc(name='outer/God of War')
         self.assertEqual(setup.take(self.dir / 'outer'), 'BCES00791')
 
+    def test_folder_with_several_games(self):
+        self.disc(name='all/one')
+        self.disc(name='all/two')
+        self.refused(self.dir / 'all', '2 games')
+
     def test_refusals(self):
         self.refused(self.dir / 'nothing', 'Not found')
         self.refused(self.disc({'readme.txt': b'x'}, 'empty'), 'no PS3_GAME')
-        self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229')}), 'BCUS98229', 'European')
+        self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229')}), 'BCUS98229', 'version 01.00', 'never been tested', 'European')
+        self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCES01741', 'God of War: Ascension (EU)')}), 'God of War: Ascension (EU) (BCES01741', 'needs God of War Collection')
         self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': b'\x9a' * 200}), 'decrypted')
         self.refused(self.image({**DISC, 'PS3_GAME/USRDIR/GOW2.self': b'\x9a' * 5000}), 'still encrypted')
         (self.dir / 'other.iso').write_bytes(os.urandom(100000))
@@ -155,6 +167,66 @@ class Setup(unittest.TestCase):
         (self.dir / 'disc/PS3_GAME/USRDIR/GOW1.elf').write_bytes(program)
         setup.decrypt('gow1')
         self.assertEqual((setup.WORK / 'elf/BCES00791_GOW1.elf').read_bytes(), program)
+
+    def test_progress(self):
+        """The bar moves while the few large files compile, never goes back and names what is being done."""
+        now = [0.0]
+        w = setup.Work(3, lambda: now[0])
+        w.line('> ppu_lifter.py')
+        self.assertIn('C++', w.detail)
+        w = setup.Work(3, lambda: now[0])
+        w.line('jobs 2')
+        for n in range(1, 21):
+            w.line(f'[{n}/24] Building C object CMakeFiles/gow1.dir/a_{n}.c.obj')
+        self.assertIn('largest files: 0 of 3', w.detail)
+        seen = [w.share]
+        for n in range(21, 24):
+            for _ in range(40):
+                now[0] += 1
+                w.tick()
+                seen.append(w.share)
+            w.line(f'[{n}/24] Building CXX object CMakeFiles/gow1.dir/gow1/src/ppu_recomp_00{n - 21}.cpp.obj')
+            seen.append(w.share)
+        self.assertEqual(seen, sorted(seen))
+        self.assertGreater(seen[30], seen[10] + .05)
+        self.assertLess(seen[39], .7)
+        self.assertGreater(seen[-1], .95)
+        self.assertEqual(w.bigs, 3)
+
+    def test_progress_arrives_while_the_program_runs(self):
+        setup.WORK.mkdir(parents=True)
+        seen, real = [], setup.Progress.at
+        self.addCleanup(setattr, setup.Progress, 'at', real)
+        setup.Progress.at = lambda p, done, detail='': seen.append((time.monotonic(), detail))
+        begin = time.monotonic()
+        setup.call(sys.executable, '-c', 'import time; print("> ppu_lifter.py", flush=True); time.sleep(2)', game='gow1')
+        self.assertIn('C++', seen[0][1])
+        self.assertLess(seen[0][0] - begin, 1.5)
+        with self.assertRaises(setup.SetupError):
+            setup.call(sys.executable, '-c', 'raise SystemExit(3)', game='gow1')
+
+    def test_film_in_archive(self):
+        block, film = 1 << 16, os.urandom(70000) + bytes(70000)
+        parts, sizes = [], []
+        names = b'/a.txt\n/_movies/x.m2v'
+        for d in (names, b'hello', film):
+            first = len(sizes)
+            packed = b''
+            for i in range(0, len(d), block):
+                z = zlib.compress(d[i:i + block])
+                z = z if len(z) < len(d[i:i + block]) else d[i:i + block]
+                sizes.append(len(z) % block)
+                packed += z
+            parts.append((first, len(d), packed))
+        toc = 32 + 30 * 3 + 2 * len(sizes)
+        table, body = b'', b''
+        for first, size, packed in parts:
+            table += bytes(16) + struct.pack('>I', first) + size.to_bytes(5, 'big') + (toc + len(body)).to_bytes(5, 'big')
+            body += packed
+        path = self.dir / 'x.psarc'
+        path.write_bytes(struct.pack('>4sI4s5I', b'PSAR', 0x10004, b'zlib', toc, 30, 3, block, 0) + table + b''.join(struct.pack('>H', s) for s in sizes) + body)
+        self.assertEqual(setup.film_in_archive(path, '/_movies/x.m2v'), film)
+        self.assertEqual(setup.film_in_archive(path, '/_movies/x.m2v', 1000), film[:1000])
 
     def test_patch(self):
         (self.dir / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\nfive\n')

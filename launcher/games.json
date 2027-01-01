@@ -11,9 +11,9 @@
     "PS3_VERBOSE": "0"
   },
   "games": {
-    "gow1": {"name": "God of War", "elf": "BCES00791_GOW1.elf", "disc": "BCES00791", "analysis": "GOW1", "width": 1280, "height": 720, "self": "GOW1.self", "sha256": "8e46177a8157841d5dc4b6f4cc11ccf5f87254a0cfe5964d9abf837b52e5699f", "trophies": "NPWR00950_00"},
-    "gow2": {"name": "God of War II", "elf": "BCES00791_GOW2.elf", "disc": "BCES00791", "analysis": "GOW2", "width": 1280, "height": 720, "self": "GOW2.self", "sha256": "7201f63cd5629bb486f7959126f9d99f0d1d857cd2cbae482c4a6d2d8c63d6b1", "trophies": "NPWR00951_00"},
-    "coo": {"name": "Chains of Olympus", "elf": "BCES01277_coo.ppu.elf", "disc": "BCES01277", "analysis": "BCES01277_coo.ppu", "width": 1920, "height": 1080, "self": "coo.ppu.self", "sha256": "cdc95094ff44f8fea01078ce1f186cbbfa0bf64db8779dd6c3a29eb4ebf2db6b", "trophies": "NPWR02070_00"},
-    "gos": {"name": "Ghost of Sparta", "elf": "BCES01277_gos.ppu.elf", "disc": "BCES01277", "analysis": "BCES01277_gos.ppu", "width": 1920, "height": 1080, "self": "gos.ppu.self", "sha256": "ad3339c23e59489c5c8365d507d42484d1fba4241faa5b951f47a2dd650494b6", "trophies": "NPWR02071_00"}
+    "gow1": {"name": "God of War", "elf": "BCES00791_GOW1.elf", "disc": "BCES00791", "analysis": "GOW1", "width": 1280, "height": 720, "self": "GOW1.self", "sha256": "8e46177a8157841d5dc4b6f4cc11ccf5f87254a0cfe5964d9abf837b52e5699f", "trophies": "NPWR00950_00", "picture": ["GOW1/exec/gow1.psarc", "/_movies/semo02.m2v", 25.5, 0.6]},
+    "gow2": {"name": "God of War II", "elf": "BCES00791_GOW2.elf", "disc": "BCES00791", "analysis": "GOW2", "width": 1280, "height": 720, "self": "GOW2.self", "sha256": "7201f63cd5629bb486f7959126f9d99f0d1d857cd2cbae482c4a6d2d8c63d6b1", "trophies": "NPWR00951_00", "picture": ["GOW2/exec/gow2.psarc", "/_movies/bladeoffer.m2v", 5, 0.45]},
+    "coo": {"name": "Chains of Olympus", "elf": "BCES01277_coo.ppu.elf", "disc": "BCES01277", "analysis": "BCES01277_coo.ppu", "width": 1920, "height": 1080, "self": "coo.ppu.self", "sha256": "cdc95094ff44f8fea01078ce1f186cbbfa0bf64db8779dd6c3a29eb4ebf2db6b", "trophies": "NPWR02070_00", "picture": ["data/coo/movies/dx_facingking.pam", "", 29, 0.1]},
+    "gos": {"name": "Ghost of Sparta", "elf": "BCES01277_gos.ppu.elf", "disc": "BCES01277", "analysis": "BCES01277_gos.ppu", "width": 1920, "height": 1080, "self": "gos.ppu.self", "sha256": "ad3339c23e59489c5c8365d507d42484d1fba4241faa5b951f47a2dd650494b6", "trophies": "NPWR02071_00", "picture": ["data/gos/movies/r6_intro.pam", "", 6, 0.3]}
   }
 }

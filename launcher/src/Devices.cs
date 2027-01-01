@@ -152,7 +152,8 @@ sealed unsafe partial class Pad : IDisposable
     static Pad() => NativeLibrary.SetDllImportResolver(typeof(Pad).Assembly, (n, _, _) =>
     {
         if (n != L) return 0;
-        foreach (var o in Core.Games.Select(s => Path.GetDirectoryName(s.Program)!).Append(AppContext.BaseDirectory))
+        // never from a game's folder: the file would stay in use, and the setup could not build that game again
+        foreach (var o in new[] { Path.Combine(Core.Root, "deps", "SDL2-2.32.10", "lib", "x64"), AppContext.BaseDirectory })
             if (NativeLibrary.TryLoad(Path.Combine(o, "SDL2.dll"), out var h)) return h;
         return 0;
     });

@@ -12,7 +12,7 @@ eigenen Kopie gebaut. **Hier sind keine Spieldateien enthalten.** Alles Ausführ
 | Jailbreak-Ordner mit `PS3_GAME` | Ja, genauso. |
 | Entschlüsselte ISO (`.dec.iso` oder fertige ISO) | Ja, wird einmal entpackt. |
 | Verschlüsselte ISO (zum Beispiel Redump) | Erst mit dem Disc-Schlüssel entschlüsseln. |
-| PSN-Version, US- oder Asien-Disc | Nein. |
+| PSN-Version, US- oder Asien-Disc | Noch nicht. Darin stecken andere Programme, getestet sind nur die beiden europäischen Discs. Der Launcher erkennt die Ausgabe und sagt es; bitte melden. |
 
 ## Einrichten
 
@@ -21,7 +21,8 @@ eigenen Kopie gebaut. **Hier sind keine Spieldateien enthalten.** Alles Ausführ
 3. Ordner oder ISO jeder Collection auswählen, die du hast. Eine reicht.
 4. **Einrichtung starten**. Der Launcher lädt seine Werkzeuge selbst, entschlüsselt die Programme und baut die Spiele. Mehr musst du nicht installieren.
 
-Alle Spielstände liegen im Ordner `saves`.
+Alles bleibt im Ordner des Launchers, deine Kopie der Spiele wird nur gelesen. Die Spielstände liegen im Ordner `saves`:
+Sichere ihn, bevor du den Launcher-Ordner löschst.
 
 ## Stand
 

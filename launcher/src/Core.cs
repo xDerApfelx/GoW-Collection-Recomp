@@ -32,6 +32,9 @@ class Option
     public bool Slider => Max > 0;
     public bool OnOff => Choices == null && !Slider;
     public Func<Game, bool> OnlyFor = _ => true;
+    /// <summary>What the PS3 did: one of the values, or a text of its own.</summary>
+    public string? Original, OriginalText;
+    public string OriginalHint(Game s) => (OriginalText ?? (Original == null ? null : OnOff ? Original == "1" ? Core.T("on", "an") : Core.T("off", "aus") : Slider ? Original + Unit : Choices!(s).FirstOrDefault(a => a.Value == Original).Text)) is { } t ? Core.T($"Original: {t}.", $"Original: {t}.") : "";
     public bool Valid(string w)
     {
         if (OnOff) return w is "0" or "1";
@@ -86,14 +89,29 @@ static class Core
     /// <summary>Folder with AMD's FidelityFX files, empty if they are missing.</summary>
     public static string FsrFolder => new[] { Path.Combine(Root, "fidelityfx"), Path.Combine(Root, "deps", "fidelityfx-2.4.0") }
         .FirstOrDefault(o => File.Exists(Path.Combine(o, "amd_fidelityfx_loader_dx12.dll")) && File.Exists(Path.Combine(o, "amd_fidelityfx_upscaler_dx12.dll"))) ?? "";
-    /// <summary>FSR 4 uses machine learning and needs a Radeon RX 9000; on every other card AMD's file picks FSR 3.1 by itself.</summary>
-    static bool Fsr4Card => Devices.Card is { Vendor: 0x1002 } k && System.Text.RegularExpressions.Regex.IsMatch(k.Name, @"RX 90\d\d");
+    /// <summary>FSR 4 uses machine learning: Radeon RX 6000, 7000 and 9000 by AMD's list. Everywhere else AMD's file picks FSR 3.1 by itself.</summary>
+    static bool Fsr4Card => Devices.Card is { Vendor: 0x1002 } k && System.Text.RegularExpressions.Regex.IsMatch(k.Name, @"RX [679]\d{3}");
+    /// <summary>Which FSR really ran at the last start, from the game's own log: the driver decides, not the name of the card.</summary>
+    public static string FsrUsed()
+    {
+        try
+        {
+            var log = Directory.Exists(Selected.LogFolder) ? new DirectoryInfo(Selected.LogFolder).EnumerateFiles("game.log", SearchOption.AllDirectories).MaxBy(f => f.LastWriteTimeUtc) : null;
+            if (log == null) return "";
+            using var r = new StreamReader(new FileStream(log.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            for (var n = 0; n < 2000 && r.ReadLine() is { } l; n++)
+                if (Regex.Match(l, @"upscaling on: .* provider ([\d.]+)") is { Success: true } m) return T($" Last start: FSR {m.Groups[1].Value}.", $" Beim letzten Start: FSR {m.Groups[1].Value}.");
+        }
+        catch (IOException) { }
+        return "";
+    }
     static (string, string, string?)[] Upscaler()
     {
         var k = Devices.Card;
         var rtx = k?.Name.Contains("RTX") == true;
         return [.. A(("nearest", T("Off (hard pixels)", "Aus (harte Pixel)")), ("linear", T("Bilinear (soft)", "Bilinear (weich)")), ("bicubic", T("Bicubic (sharper)", "Bikubisch (schärfer)")), ("fsr", "AMD FSR 1")),
             ("fsr3", Fsr4Card ? T("AMD FSR 4 (best quality)", "AMD FSR 4 (beste Qualität)") : T("AMD FSR 3.1 (best quality)", "AMD FSR 3.1 (beste Qualität)"), FsrFolder != "" ? null : T("AMD files missing (deps\\fidelityfx-2.4.0)", "AMD-Dateien fehlen (deps\\fidelityfx-2.4.0)")),
+            .. Fsr4Card ? [("fsr31", T("AMD FSR 3.1 (lighter on the card)", "AMD FSR 3.1 (schont die Karte)"), FsrFolder != "" ? null : T("AMD files missing", "AMD-Dateien fehlen"))] : Array.Empty<(string, string, string?)>(),
             ("dlss", "NVIDIA DLSS", rtx ? T("in progress, your card fits", "in Arbeit, deine Karte passt") : T("needs a GeForce RTX", "braucht eine GeForce RTX"))];
     }
 
@@ -118,29 +136,29 @@ static class Core
                 Choices = _ => [("", T("Primary", "Hauptmonitor"), null), .. Devices.Monitors.Select((m, i) => (m.Name, $"Monitor {i + 1}: {m.B} × {m.H}, {m.Hz} Hz", (string?)null))] },
             new() { Id = "window", Page = "Graphics", Group = g, Title = T("Window size", "Fenstergröße"), Hint = T("Only used in window mode.", "Gilt nur für die Anzeige im Fenster."), Default = "1920x1080",
                 Choices = _ => A(new[] { "1280x720", "1600x900", "1920x1080", "2560x1440", "3200x1800", "3840x2160" }.Select(x => (x, x.Replace("x", " × "))).ToArray()) },
-            new() { Id = "vsync", Page = "Graphics", Group = g, Title = "VSync", Hint = T("On prevents tearing. Off reacts a little faster.", "An verhindert zerrissene Bilder. Aus reagiert etwas schneller."), Default = "1" },
+            new() { Id = "vsync", Page = "Graphics", Group = g, Title = "VSync", Hint = T("On prevents tearing. Off reacts a little faster.", "An verhindert zerrissene Bilder. Aus reagiert etwas schneller."), Default = "1", Original = "1" },
 
             new() { Id = "resolution", Page = "Graphics", Group = g = T("Upscaling", "Hochskalierung"), Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => !s.IsVolume2, Default = "100", Choices = Resolutions,
                 Hint = T("The size the game draws at. Original: 1280 × 720. For God of War 1 and 2.", "So groß zeichnet das Spiel das Bild. Original: 1280 × 720. Gilt für God of War 1 und 2.") },
             new() { Id = "resolution2", Page = "Graphics", Group = g, Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => s.IsVolume2, Default = "100", Choices = Resolutions,
                 Hint = T("The size the game draws at. Original: 1920 × 1080. For Chains of Olympus and Ghost of Sparta.", "So groß zeichnet das Spiel das Bild. Original: 1920 × 1080. Gilt für Chains of Olympus und Ghost of Sparta.") },
-            new() { Id = "scaling", Page = "Graphics", Group = g, Title = T("Upscaler", "Verfahren"), Hint = T("How the smaller picture is enlarged. FSR 4 and 3.1 use several frames and smooth edges as well.", "Wie das kleinere Bild auf den Monitor vergrößert wird. FSR 4 und 3.1 nutzen mehrere Bilder und glätten dabei auch die Kanten."), Default = "fsr", Choices = _ => Upscaler() },
-            new() { Id = "sharpness", Page = "Graphics", Group = g, Title = T("Sharpness", "Schärfe"), Hint = T("AMD's sharpening (RCAS). 0 % is off.", "AMDs Nachschärfung (RCAS). 0 % ist aus."), Default = "60", Max = 100 },
-            new() { Id = "smoothing", Page = "Graphics", Group = g, Title = T("Anti-aliasing", "Kantenglättung"), Hint = T("SMAA removes jagged edges.", "SMAA entfernt Treppchen an Kanten."), Default = "high",
+            new() { Id = "scaling", Page = "Graphics", Group = g, Title = T("Upscaler", "Verfahren"), Hint = T("How the smaller picture is enlarged. FSR 4 and 3.1 use several frames and smooth edges as well. FSR 4 needs a Radeon RX 6000 or newer and a current driver; everywhere else FSR 3.1 runs by itself.", "Wie das kleinere Bild auf den Monitor vergrößert wird. FSR 4 und 3.1 nutzen mehrere Bilder und glätten dabei auch die Kanten. FSR 4 braucht eine Radeon RX 6000 oder neuer und einen aktuellen Treiber, sonst läuft von selbst FSR 3.1."), Default = "fsr", OriginalText = T("none, the picture went to the TV as it was", "keins, das Bild ging so an den Fernseher"), Choices = _ => Upscaler() },
+            new() { Id = "sharpness", Page = "Graphics", Group = g, Title = T("Sharpness", "Schärfe"), Hint = T("AMD's sharpening (RCAS).", "AMDs Nachschärfung (RCAS)."), Default = "60", Original = "0", Max = 100 },
+            new() { Id = "smoothing", Page = "Graphics", Group = g, Title = T("Anti-aliasing", "Kantenglättung"), Hint = T("SMAA removes jagged edges.", "SMAA entfernt Treppchen an Kanten."), Default = "high", OriginalText = T("none added. God of War 1 and 2 have 2x MSAA of their own, which always stays on", "nichts zusätzlich. God of War 1 und 2 haben eigenes 2x MSAA, das immer an bleibt"),
                 Choices = _ => A(("0", T("Off", "Aus")), ("low", "SMAA " + T("low", "niedrig")), ("medium", "SMAA " + T("medium", "mittel")), ("high", "SMAA " + T("high", "hoch")), ("ultra", "SMAA ultra")) },
 
-            new() { Id = "vibrance", Page = "Graphics", Group = g = T("Image", "Bild"), Title = T("Vibrance", "Farbkraft"), Hint = T("0 % is the original. More gives stronger colours and contrast.", "0 % ist das Original. Mehr gibt kräftigere Farben und Kontrast."), Default = "0", Max = 100 },
-            new() { Id = "brightness", Page = "Graphics", Group = g, Title = T("Brightness", "Helligkeit"), Hint = T("50 % is the original.", "50 % ist das Original."), Default = "50", Max = 100 },
-            new() { Id = "contrast", Page = "Graphics", Group = g, Title = T("Contrast", "Kontrast"), Hint = T("50 % is the original.", "50 % ist das Original."), Default = "50", Max = 100 },
-            new() { Id = "gamma", Page = "Graphics", Group = g, Title = "Gamma", Hint = T("Lifts dark areas without washing out bright ones. 50 % is the original.", "Hellt dunkle Stellen auf, ohne Helles zu überstrahlen. 50 % ist das Original."), Default = "50", Max = 100 },
-            new() { Id = "fov", Page = "Graphics", Group = g, Title = T("Field of view (FOV)", "Sichtfeld (FOV)"), Hint = T("Shows more of the surroundings, Kratos gets smaller. Also in cutscenes drawn by the game itself.", "Zeigt mehr von der Umgebung, Kratos wird dadurch kleiner. Gilt auch in Zwischenszenen, die das Spiel selbst zeichnet."), Default = "100",
+            new() { Id = "vibrance", Page = "Graphics", Group = g = T("Image", "Bild"), Title = T("Vibrance", "Farbkraft"), Hint = T("More gives stronger colours and contrast.", "Mehr gibt kräftigere Farben und Kontrast."), Default = "0", Original = "0", Max = 100 },
+            new() { Id = "brightness", Page = "Graphics", Group = g, Title = T("Brightness", "Helligkeit"), Hint = "", Default = "50", Original = "50", Max = 100 },
+            new() { Id = "contrast", Page = "Graphics", Group = g, Title = T("Contrast", "Kontrast"), Hint = "", Default = "50", Original = "50", Max = 100 },
+            new() { Id = "gamma", Page = "Graphics", Group = g, Title = "Gamma", Hint = T("Lifts dark areas without washing out bright ones.", "Hellt dunkle Stellen auf, ohne Helles zu überstrahlen."), Default = "50", Original = "50", Max = 100 },
+            new() { Id = "fov", Page = "Graphics", Group = g, Title = T("Field of view (FOV)", "Sichtfeld (FOV)"), Hint = T("Shows more of the surroundings, Kratos gets smaller. Also in cutscenes drawn by the game itself.", "Zeigt mehr von der Umgebung, Kratos wird dadurch kleiner. Gilt auch in Zwischenszenen, die das Spiel selbst zeichnet."), Default = "100", OriginalText = "100 %",
                 Choices = s => [.. A(("100", "Original"), ("110", "+10 %"), ("120", "+20 %"), ("130", "+30 %"))] },
-            new() { Id = "border", Page = "Graphics", Group = g, Title = T("Black border as in the original", "Schwarzer Rand wie im Original"), OnlyFor = s => !s.IsVolume2, Default = "0",
+            new() { Id = "border", Page = "Graphics", Group = g, Title = T("Black border", "Schwarzer Rand"), OnlyFor = s => !s.IsVolume2, Default = "0", Original = "1",
                 Hint = T("God of War 1 and 2 had a black border on the PS3. Off fills the whole screen.", "God of War 1 und 2 zeigten auf der PS3 ringsum einen schwarzen Rand. Aus füllt das ganze Bild.") },
-            new() { Id = "aniso", Page = "Graphics", Group = g, Title = T("Anisotropic filtering", "Anisotrope Filterung"), Hint = T("Keeps floors and walls sharp in the distance.", "Hält Böden und Wände auch in der Ferne scharf."), Default = "16",
+            new() { Id = "aniso", Page = "Graphics", Group = g, Title = T("Anisotropic filtering", "Anisotrope Filterung"), Hint = T("Keeps floors and walls sharp in the distance.", "Hält Böden und Wände auch in der Ferne scharf."), Default = "16", OriginalText = T("whatever the game sets itself", "was das Spiel selbst einstellt"),
                 Choices = _ => A(("0", T("Original", "Wie im Original")), ("2", "2x"), ("4", "4x"), ("8", "8x"), ("16", "16x")) },
 
-            new() { Id = "fps", Page = "Graphics", Group = g = T("FPS overlay", "FPS-Anzeige"), Title = T("Show in the game", "Im Spiel anzeigen"), Hint = T("A small overlay in a corner.", "Kleine Anzeige in einer Ecke."), Default = "0" },
+            new() { Id = "fps", Page = "Graphics", Group = g = T("FPS overlay", "FPS-Anzeige"), Title = T("Show in the game", "Im Spiel anzeigen"), Hint = T("A small overlay in a corner.", "Kleine Anzeige in einer Ecke."), Default = "0", Original = "0" },
             new() { Id = "fps_content", Page = "Graphics", Group = g, Title = T("Content", "Inhalt"), Hint = "", Default = "fps", Choices = _ => A(("fps", T("FPS only", "Nur FPS")), ("basic", T("FPS, frame time, CPU, GPU", "FPS, Bildzeit, CPU, GPU")), ("full", T("Everything (debugging)", "Alles (zur Fehlersuche)"))) },
             new() { Id = "fps_size", Page = "Graphics", Group = g, Title = T("Size", "Größe"), Hint = "", Default = "2", Choices = _ => A(("1", T("Small", "Klein")), ("2", T("Medium", "Mittel")), ("3", T("Large", "Groß")), ("4", T("Very large", "Sehr groß"))) },
             new() { Id = "fps_corner", Page = "Graphics", Group = g, Title = T("Corner", "Ecke"), Hint = "", Default = "tr", Choices = _ => A(("tl", T("Top left", "Oben links")), ("tr", T("Top right", "Oben rechts")), ("bl", T("Bottom left", "Unten links")), ("br", T("Bottom right", "Unten rechts"))) },
@@ -150,7 +168,7 @@ static class Core
             new() { Id = "cheat_magic", Page = "Cheats", Group = g, Title = T("Infinite magic", "Unendlich Magie"), Hint = T("Works once Kratos has magic.", "Wirkt, sobald Kratos Magie besitzt."), Default = "0" },
             new() { Id = "cheat_rage", Page = "Cheats", Group = g, Title = T("Rage always full", "Zorn immer voll"), Hint = T("Rage of the Gods and Rage of the Titans, once Kratos has them.", "Zorn der Götter und Zorn der Titanen, sobald Kratos sie besitzt."), OnlyFor = s => !s.IsVolume2, Default = "0" },
             new() { Id = "cheat_orbs", Page = "Cheats", Group = g, Title = T("Many red orbs", "Viele rote Kugeln"), Hint = T("Always at least 30,000, enough for any upgrade. They stay in your save even after you turn the cheat off.", "Immer mindestens 30.000, genug für jede Verbesserung. Sie bleiben im Spielstand, auch wenn du den Cheat wieder ausschaltest."), Default = "0" },
-            new() { Id = "fps_limit", Page = "Performance", Group = g = T("Frame rate", "Bildrate"), Title = T("Frames per second", "Bilder pro Sekunde"), Hint = T("The original is 60. More makes motion smoother, the game speed stays the same. With VSync the monitor's rate is the most. If a spot gets stuck above 60 (button mashing, climbing), set 60 for it.", "Original sind 60. Mehr macht Bewegungen flüssiger, das Spieltempo bleibt gleich. Mit VSync zählt höchstens, was der Monitor schafft. Klemmt über 60 eine Stelle (schnelles Tastendrücken, Klettern), dort kurz auf 60 stellen."), Default = "0",
+            new() { Id = "fps_limit", Page = "Performance", Group = g = T("Frame rate", "Bildrate"), Title = T("Frames per second", "Bilder pro Sekunde"), Hint = T("More makes motion smoother, the game speed stays the same. With VSync the monitor's rate is the most. If a spot gets stuck above 60 (button mashing, climbing), set 60 for it.", "Mehr macht Bewegungen flüssiger, das Spieltempo bleibt gleich. Mit VSync zählt höchstens, was der Monitor schafft. Klemmt über 60 eine Stelle (schnelles Tastendrücken, Klettern), dort kurz auf 60 stellen."), Default = "0", OriginalText = T("60. Both collections already ran at 60 on the PS3", "60. Beide Collections liefen schon auf der PS3 mit 60"),
                 Choices = _ => A(("30", "30"), ("0", "60 (Original)"), ("90", "90"), ("120", "120"), ("144", "144"), ("165", "165"), ("240", "240")) },
             new() { Id = "priority", Page = "Performance", Group = g, Title = T("Priority over other programs", "Vorrang vor anderen Programmen"), Hint = T("Helps when a lot runs in the background.", "Hilft, wenn im Hintergrund viel läuft."), Default = "1",
                 Choices = _ => A(("0", "Normal"), ("1", T("Slightly higher", "Etwas höher")), ("2", T("High", "Hoch"))) },
@@ -162,18 +180,18 @@ static class Core
 
             new() { Id = "language", Page = "Game", Group = g = T("Language and sound", "Sprache und Ton"), Title = T("Game language", "Sprache im Spiel"), Hint = T("Text and voices, where the game has them.", "Text und Stimmen, soweit das Spiel sie enthält."), Default = "1",
                 Choices = s => [.. A(("1", "English"), ("4", "Deutsch"), ("2", "Français"), ("3", "Español"), ("5", "Italiano"), ("8", "Русский")), .. s.IsVolume2 ? A(("16", "Polski")) : []] },
-            new() { Id = "volume", Page = "Game", Group = g, Title = T("Volume", "Lautstärke"), Hint = "", Default = "100", Max = 100 },
+            new() { Id = "volume", Page = "Game", Group = g, Title = T("Volume", "Lautstärke"), Hint = "", Default = "100", Original = "100", Max = 100 },
             new() { Id = "speakers", Page = "Game", Group = g, Title = T("Speakers", "Lautsprecher"), Hint = T("Automatic follows Windows.", "Automatisch richtet sich nach Windows."), Default = "auto",
                 Choices = _ => A(("auto", T("Automatic", "Automatisch")), ("2", "Stereo"), ("6", "5.1 Surround")) },
             new() { Id = "background_audio", Page = "Game", Group = g, Title = T("Sound in the background", "Ton auch im Hintergrund"), Hint = T("Off mutes the game while another window is in front.", "Aus macht das Spiel stumm, solange ein anderes Fenster vorne ist."), Default = "1" },
-            new() { Id = "enemy_health", Page = "Game", Group = g = T("Display", "Anzeigen"), Title = T("Enemy health bar", "Lebensbalken der Gegner"), Hint = T("Shows the health of the enemy hit last, top centre.", "Zeigt oben in der Mitte das Leben des zuletzt getroffenen Gegners."), Default = "0" },
-            new() { Id = "movies", Page = "Game", Group = g = T("Flow", "Ablauf"), Title = T("Skip films", "Filme überspringen"), Hint = T("Works in all four games.", "Gilt für alle vier Spiele."), Default = "2",
+            new() { Id = "enemy_health", Page = "Game", Group = g = T("Display", "Anzeigen"), Title = T("Enemy health bar", "Lebensbalken der Gegner"), Hint = T("Shows the health of the enemy hit last, top centre.", "Zeigt oben in der Mitte das Leben des zuletzt getroffenen Gegners."), Default = "0", Original = "0" },
+            new() { Id = "movies", Page = "Game", Group = g = T("Flow", "Ablauf"), Title = T("Skip films", "Filme überspringen"), Hint = T("Works in all four games.", "Gilt für alle vier Spiele."), Default = "2", Original = "2",
                 Choices = _ => A(("0", T("Never", "Nie")), ("2", T("With START", "Mit START")), ("1", T("Always", "Immer"))) },
-            new() { Id = "confirm", Page = "Game", Group = g, Title = T("Confirm with", "Bestätigen mit"), Hint = T("In the console's own windows, such as saving.", "In den Fenstern der Konsole, zum Beispiel beim Speichern."), Default = "cross", Choices = _ => A(("cross", T("Cross ✕", "Kreuz ✕")), ("circle", T("Circle ○", "Kreis ○"))) },
+            new() { Id = "confirm", Page = "Game", Group = g, Title = T("Confirm with", "Bestätigen mit"), Hint = T("In the console's own windows, such as saving.", "In den Fenstern der Konsole, zum Beispiel beim Speichern."), Default = "cross", Original = "cross", Choices = _ => A(("cross", T("Cross ✕", "Kreuz ✕")), ("circle", T("Circle ○", "Kreis ○"))) },
             new() { Id = "backup", Page = "Game", Group = T("Saves", "Spielstände"), Title = T("Back up before every start", "Vor jedem Start sichern"), Hint = T("Keeps the last 20 backups. Only when something changed.", "Behält die letzten 20 Sicherungen. Nur wenn sich etwas geändert hat."), Default = "1" },
 
             new() { Id = "deadzone", Page = "Controls", Group = "Controller", Title = T("Stick dead zone", "Totzone der Sticks"), Hint = T("Raise it when Kratos walks by himself.", "Höher, wenn Kratos von allein läuft."), Default = "10", Max = 50 },
-            new() { Id = "vibration", Page = "Controls", Group = "Controller", Title = "Vibration", Hint = "", Default = "1" },
+            new() { Id = "vibration", Page = "Controls", Group = "Controller", Title = "Vibration", Hint = "", Default = "1", Original = "1" },
 
             new() { Id = "interface", Page = "Launcher", Group = g = T("Look", "Aussehen"), Title = T("Launcher language", "Sprache des Launchers"), Hint = "", Default = "en", Choices = _ => A(("en", "English"), ("de", "Deutsch")) },
             new() { Id = "size", Page = "Launcher", Group = g, Title = T("Interface size", "Größe der Oberfläche"), Hint = "", Default = "100", Choices = _ => A(new[] { 80, 90, 100, 110, 125, 150, 175, 200 }.Select(x => ($"{x}", $"{x} %")).ToArray()) },
@@ -269,7 +287,7 @@ static class Core
     }
 
     /// <summary>Runs setup.py, which reports line by line. Null if there is no Python (a release brings its own).</summary>
-    public static Process? Setup(Action<string> line)
+    public static Process? Setup(Action<string> line, params string[] what)
     {
         var python = new[] { Path.Combine(Root, "deps", "python", "python.exe") }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
             .SelectMany(d => new[] { "python.exe", "py.exe" }.Select(n => Path.Combine(d.Trim('"'), n)))).FirstOrDefault(f => File.Exists(f) && NewEnough(f));
@@ -286,12 +304,23 @@ static class Core
         var i = new ProcessStartInfo(python) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Root };
         foreach (var a in new[] { "-u", Path.Combine(Root, "setup.py") }) i.ArgumentList.Add(a);
         if (!English) i.ArgumentList.Add("--german");
-        foreach (var k in new[] { "setup.1", "setup.2" }) if (Values[k] != "") i.ArgumentList.Add(Values[k]);
+        foreach (var a in what.Length > 0 ? what : new[] { "setup.1", "setup.2" }.Select(k => Values[k]).Where(w => w != "")) i.ArgumentList.Add(a);
         var p = new Process { StartInfo = i, EnableRaisingEvents = true };
         p.OutputDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
         p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
         return p;
+    }
+
+    /// <summary>Which disc a folder or ISO is, or what is wrong with it. Both empty if there is no Python to ask.</summary>
+    public static async Task<(string Disc, string Problem)> Identify(string path)
+    {
+        var lines = new List<string>();
+        using var p = await Task.Run(() => Setup(l => { lock (lines) lines.Add(l); }, "--identify", path));
+        if (p == null) return ("", "");
+        await p.WaitForExitAsync();
+        var last = lines.LastOrDefault(l => l.Trim() != "") ?? "";
+        return p.ExitCode == 0 ? (last.Trim(), "") : ("", Regex.Replace(last, @"^\w+: ", ""));
     }
 
     /// <summary>Frames per second the game aims for. With VSync never more than the monitor shows.</summary>
@@ -309,13 +338,14 @@ static class Core
         if (!Options.First(o => o.Id == "language").Choices!(s).Any(a => a.Value == W("language"))) e["PS3_SYS_LANG"] = "1";   // Polish exists in the second collection only
         var factor = Math.Max(1, (int)Math.Round(Output().H / 1080.0));   // twice as large on 4K, so that it stays readable
         e["PS3_RENDER_SCALE"] = W(s.IsVolume2 ? "resolution2" : "resolution");
-        if (W("scaling") == "fsr3")
+        if (W("scaling") is "fsr3" or "fsr31")
         {
             e["PS3_SCALE_FILTER"] = "fsr";   // menus and movies, or when FSR 4 / 3.1 cannot start
             if (FsrFolder != "" && s.Height * int.Parse(e["PS3_RENDER_SCALE"]) / 100 <= Output().H)
             {
                 e["FSR3_SCALE"] = "1";
                 e["FSR3_DIR"] = FsrFolder;
+                if (W("scaling") == "fsr31") e["FSR3_VERSION"] = "3";   // never FSR 4
                 e["FSR3_CAM_REG"] = s.IsVolume2 ? "0" : "256";   // where the camera is in the vertex programs
             }
         }

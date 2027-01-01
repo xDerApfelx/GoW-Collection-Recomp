@@ -100,13 +100,15 @@ sealed partial class MainWindow
         else
         {
             var c = new ComboBox();
-            foreach (var (w, t, why) in o.Choices!(Selected))
+            if (o.Id == "window" && W("display") == "1")   // greyed out: show what is used instead of the window's size
+                c.Items.Add(new ComboBoxItem { Content = $"{Output().B} × {Output().H}  ({T("full screen", "Vollbild")})", Tag = W(o.Id), IsSelected = true });
+            else foreach (var (w, t, why) in o.Choices!(Selected))
                 c.Items.Add(new ComboBoxItem { Content = why == null ? t : $"{t}  ({why})", Tag = w, IsEnabled = why == null, IsSelected = w == W(o.Id) });
             c.SelectionChanged += (_, _) => { if (c.SelectedItem is ComboBoxItem i) Remember((string)i.Tag); }; e = c;
         }
         System.Windows.Automation.AutomationProperties.SetName(e is DockPanel p ? p.Children[1] : e, o.Title);
         e.IsEnabled = on;
-        return Line(o.Title, o.Hint, e);
+        return Line(o.Title, string.Join(" ", new[] { o.Hint, o.OriginalHint(Selected), o.Id == "scaling" ? FsrUsed() : "" }.Where(x => x != "")), e);
     }
 
     // ---- Graphics ------------------------------------------------------------------------------------------------
@@ -389,44 +391,91 @@ sealed partial class MainWindow
     // ---- Setup (reached from the home and launcher pages) --------------------------------------------------------
     void SetupPage(Panel l)
     {
+        var busy = setup != null || checking != "";
         void Pick(string key, string title, string hint, params (string Text, Func<string?> Choose)[] ways)
         {
-            l.Children.Add(Line(title, Values[key] == "" ? hint : Values[key], Row(8, [.. ways.Select(w => MakeButton(w.Text, () => { if (w.Choose() is { } p) { Set(key, p); Rebuild(); } })), MakeButton("✕", () => { Set(key, ""); Rebuild(); })]), double.NaN));
+            var row = Row(8, [.. ways.Select(w => MakeButton(w.Text, () => { if (w.Choose() is { } p) UseCopy(key, p); })), MakeButton("✕", () => { Set(key, ""); Rebuild(); })]);
+            row.IsEnabled = !busy;
+            l.Children.Add(Line(title, checking == key ? T("Checking ...", "Wird geprüft ...") : Values[key] == "" ? hint : Values[key], row, double.NaN));
         }
         string? Folder() { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog(this) == true ? d.FolderName : null; }
         string? File(string filter) { var d = new Microsoft.Win32.OpenFileDialog { Filter = filter }; return d.ShowDialog(this) == true ? d.FileName : null; }
         Heading(l, T("1. Your own games", "1. Deine eigenen Spiele"));
-        l.Children.Add(Inset(Txt(T("The European discs BCES00791 and BCES01277, as an extracted folder, a jailbreak folder or a decrypted ISO. A folder stays where it is. An ISO is unpacked and needs its size in free space again.", "Die europäischen Discs BCES00791 und BCES01277, als entpackter Ordner, Jailbreak-Ordner oder entschlüsselte ISO. Ein Ordner bleibt, wo er ist. Eine ISO wird entpackt und braucht ihre Größe noch einmal als freien Platz."), 13, P("Muted")), 0, 2, 0, 4));
-        foreach (var (key, title) in new[] { ("setup.1", "God of War Collection"), ("setup.2", "God of War Collection: Volume II") })
+        l.Children.Add(Inset(Txt(T("The European discs BCES00791 and BCES01277, as an extracted folder, a jailbreak folder or a decrypted ISO. Your copy is only read, never changed. A folder stays where it is. An ISO is unpacked and needs its size in free space again. Other editions, such as the American one, have never been tested: choose yours, and the launcher tells you what it is and what to report.",
+            "Die europäischen Discs BCES00791 und BCES01277, als entpackter Ordner, Jailbreak-Ordner oder entschlüsselte ISO. Deine Kopie wird nur gelesen, nie verändert. Ein Ordner bleibt, wo er ist. Eine ISO wird entpackt und braucht ihre Größe noch einmal als freien Platz. Andere Ausgaben, zum Beispiel die amerikanische, wurden nie getestet: Wähle deine aus, dann sagt der Launcher, welche es ist und was du melden kannst."), 13, P("Muted")), 0, 2, 0, 4));
+        foreach (var (key, title, _) in Collections)
             Pick(key, title, T("Not chosen. One of the two is enough.", "Nicht gewählt. Eine von beiden reicht."), (T("Folder", "Ordner"), Folder), ("ISO", () => File("ISO|*.iso")));
         Heading(l, T("2. Build the games", "2. Spiele bauen"));
         var go = setup == null ? MakeButton(T("Start setup", "Einrichtung starten"), StartSetup, true) : MakeButton(T("Stop", "Abbrechen"), () => setup?.Kill(true));
-        go.IsEnabled = gameProcess == null;
-        l.Children.Add(Line(T("This is all you need", "Mehr brauchst du nicht"), T("The first time it downloads about 0.4 GB of free tools into this folder, then it builds each game in a few minutes. If it stops, starting it again continues where it was.", "Beim ersten Mal lädt der Launcher etwa 0,4 GB freie Werkzeuge in diesen Ordner, dann baut er jedes Spiel in ein paar Minuten. Nach einem Abbruch geht es beim nächsten Start dort weiter."), go, double.NaN));
-        setupText = Txt(setupState, 14); setupBar = new ProgressBar { Height = 8, Value = setupPercent, Margin = new(0, 6, 0, 10), Foreground = P("Red"), Background = P("Panel"), BorderThickness = new(0), Visibility = setup == null ? Visibility.Collapsed : Visibility.Visible };
-        if (setupState != "") l.Children.Add(Inset(setupText, 0, 8, 0, 2));
-        l.Children.Add(setupBar);
-        foreach (var s in Games) l.Children.Add(Inset(Txt((Obstacle(s) == "" ? Outdated(s) ? "↻  " : "✓  " : "–  ") + s.Name + (Obstacle(s) is { Length: > 0 } h ? ": " + h : Outdated(s) ? T(": an update is ready to be built", ": Update bereit zum Bauen") : ""), 14, P(Obstacle(s) == "" ? "Gold" : "Muted")), 0, 4));
+        go.IsEnabled = setup != null || gameProcess == null && checking == "";
+        l.Children.Add(Line(T("This is all you need", "Mehr brauchst du nicht"), T("The first time it downloads about 0.4 GB of free tools into this folder, then it builds each game in a few minutes. Everything stays inside the launcher's folder. If it stops, starting it again continues where it was.", "Beim ersten Mal lädt der Launcher etwa 0,4 GB freie Werkzeuge in diesen Ordner, dann baut er jedes Spiel in ein paar Minuten. Alles bleibt im Ordner des Launchers. Nach einem Abbruch geht es beim nächsten Start dort weiter."), go, double.NaN));
+        setupText = Txt("", 15); setupDetail = Txt("", 13, P("Muted")); setupTime = Txt("", 12.5, P("Muted")); setupNumber = Txt("", 20, P("RedLight"), true);
+        setupBar = new ProgressBar { Height = 12, Foreground = P("Red"), Background = P("Panel"), BorderThickness = new(0), VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 14, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(setupBar, T("Progress", "Fortschritt"));
+        if (setupStep != "") l.Children.Add(Inset(setupText, 0, 8, 0, 2));
+        if (setup != null)
+        {
+            var d = new DockPanel { Margin = new(0, 2, 0, 2) }; setupNumber.Width = 64; setupNumber.TextAlignment = TextAlignment.Right; DockPanel.SetDock(setupNumber, Dock.Right); d.Children.Add(setupNumber); d.Children.Add(setupBar);
+            l.Children.Add(d); l.Children.Add(setupDetail); l.Children.Add(Inset(setupTime, 0, 2, 0, 8));
+        }
+        setupRows.Clear(); setupWas.Clear();
+        foreach (var s in Games) { setupWas[s.Id] = (Obstacle(s), Outdated(s)); setupRows[s.Id] = Txt("", 14); l.Children.Add(Inset(setupRows[s.Id], 0, 4)); }
+        ShowSetup();
     }
 
-    System.Diagnostics.Process? setup; string setupState = ""; int setupPercent; TextBlock? setupText; ProgressBar? setupBar;
+    static (string Key, string Title, string Disc)[] Collections => [("setup.1", "God of War Collection", "BCES00791"), ("setup.2", "God of War Collection: Volume II", "BCES01277")];
+    string checking = "";
+    /// <summary>Looks at once whether the chosen copy is the right one, and says so if it is not.</summary>
+    async void UseCopy(string key, string path)
+    {
+        checking = key; Rebuild();
+        var (disc, problem) = await Identify(path);
+        checking = "";
+        if (problem != "") { Rebuild(); MessageBox.Show(this, $"{problem}\n\n{path}", "God of War Collection", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var right = Collections.FirstOrDefault(c => c.Disc == disc, Collections.First(c => c.Key == key));
+        Set(right.Key, path); Rebuild();
+        if (right.Key != key) MessageBox.Show(this, T($"This is {right.Title} ({disc}), not {Collections.First(c => c.Key == key).Title}. It was put into its own field.", $"Das ist {right.Title} ({disc}), nicht {Collections.First(c => c.Key == key).Title}. Sie steht jetzt in ihrem eigenen Feld."), "God of War Collection", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    // The setup runs on its own: the pages only show these values, so changing pages or the language never touches it.
+    System.Diagnostics.Process? setup; string setupStep = "", setupWhat = ""; int setupPercent; DateTime setupSince; Game? setupGame; readonly HashSet<string> setupDone = [];
+    TextBlock? setupText, setupDetail, setupTime, setupNumber, setupTab; ProgressBar? setupBar; readonly Dictionary<string, TextBlock> setupRows = []; readonly Dictionary<string, (string Why, bool Old)> setupWas = [];
     void StartSetup()
     {
-        string step = "", last = "";
-        setupPercent = 0; setupState = T("Starting ...", "Startet ...");
-        setup = Setup(line => Dispatcher.BeginInvoke(() =>
-        {
-            if (System.Text.RegularExpressions.Regex.Match(line, @"^\s*(\d+) %$") is { Success: true } m) setupPercent = int.Parse(m.Groups[1].Value);
-            else if (line.StartsWith('[')) { step = line; last = ""; setupPercent = 0; }
-            else if (line.Trim() != "") { last = line.Trim(); setupPercent = 0; }
-            setupState = last == "" ? step : $"{step}\n{last}";
-            if (setupText != null) setupText.Text = setupState;
-            if (setupBar != null) setupBar.Value = setupPercent;
-        }));
-        if (setup is not { } p) { setupState = ""; Tell(T("Python 3.12 or newer is missing. The release from GitHub brings its own; the source code needs it from python.org.", "Python 3.12 oder neuer fehlt. Das fertige Paket von GitHub bringt es mit, der reine Quellcode braucht es von python.org.")); return; }
-        p.Exited += (_, _) => { p.WaitForExit(); Dispatcher.BeginInvoke(() => { setup = null; p.Dispose(); Rebuild(); }); };
-        Closed += (_, _) => { if (setup == p) p.Kill(true); };
+        setupPercent = 0; setupStep = T("Starting ...", "Startet ..."); setupWhat = ""; setupGame = null; setupDone.Clear(); setupSince = DateTime.Now;
+        setup = Setup(line => Dispatcher.BeginInvoke(() => SetupLine(line)));
+        if (setup is not { } p) { setupStep = ""; Tell(T("Python 3.12 or newer is missing. The release from GitHub brings its own; the source code needs it from python.org.", "Python 3.12 oder neuer fehlt. Das fertige Paket von GitHub bringt es mit, der reine Quellcode braucht es von python.org.")); return; }
+        p.Exited += (_, _) => { p.WaitForExit(); Dispatcher.BeginInvoke(() => { if (setupStep.StartsWith('[')) setupStep = T("Stopped. Starting it again continues where it was.", "Abgebrochen. Beim nächsten Start geht es dort weiter."); setup = null; setupGame = null; p.Dispose(); Rebuild(); }); };
         Rebuild();
+    }
+    void SetupLine(string line)
+    {
+        if (System.Text.RegularExpressions.Regex.Match(line, @"^\s*(\d+) %(?:  (.*))?$") is { Success: true } m) { setupPercent = int.Parse(m.Groups[1].Value); if (m.Groups[2].Value != "") setupWhat = m.Groups[2].Value; }
+        else if (line.StartsWith('['))
+        {
+            if (setupGame != null) setupDone.Add(setupGame.Id);
+            setupGame = line.StartsWith("[4") ? Games.FirstOrDefault(s => line.Contains($" {s.Name} (")) : null;
+            setupStep = line; setupWhat = ""; setupPercent = 0;
+            if (page is "Home" or "Setup") Rebuild();   // a game was finished or got its picture
+        }
+        else if (line.Trim() != "") { if (setup == null || !line.StartsWith(' ')) setupStep = line.Trim(); else { setupStep = setupStep.Split('\n')[0] + "\n" + line.Trim(); setupWhat = ""; setupPercent = 0; } }
+        ShowSetup();
+    }
+    void ShowSetup()
+    {
+        if (setupTab != null) setupTab.Text = (setup == null ? "" : T("Setup", "Einrichtung") + (setupGame == null ? "" : $" {setupGame.Name}") + $" {setupPercent} %  ·  ") + $"v{Core.Version}  ·  Windows";
+        if (page != "Setup" || setupText == null) return;
+        setupText.Text = setupStep; setupDetail!.Text = setupWhat; setupBar!.Value = setupPercent; setupNumber!.Text = $"{setupPercent} %";
+        var d = DateTime.Now - setupSince;
+        setupTime!.Text = T($"Running for {(int)d.TotalMinutes}:{d.Seconds:00}. You can use all other pages meanwhile.", $"Läuft seit {(int)d.TotalMinutes}:{d.Seconds:00}. Alle anderen Seiten kannst du solange benutzen.");
+        foreach (var s in Games)
+        {
+            var (row, (why, old)) = (setupRows[s.Id], setupWas[s.Id]);
+            var (sign, text, ready) = setup != null && s == setupGame ? ("▸", T($": {setupPercent} %", $": {setupPercent} %"), true)
+                : setup != null && !setupDone.Contains(s.Id) && setupGame != null && Array.IndexOf(Games, s) > Array.IndexOf(Games, setupGame) ? ("–", T(": waiting", ": wartet"), false)
+                : why != "" ? ("–", ": " + why, false) : old ? ("↻", T(": an update is ready to be built", ": Update bereit zum Bauen"), true) : ("✓", T(": ready, 100 %", ": fertig, 100 %"), true);
+            row.Text = $"{sign}  {s.Name}{text}"; row.Foreground = P(ready ? "Gold" : "Muted");
+        }
     }
 
     // ---- Launcher ------------------------------------------------------------------------------------------------
@@ -450,6 +499,7 @@ sealed partial class MainWindow
             {
                 if (!Update.CanInstall(r, Root)) { Update.Open(r.Link); return; }
                 if (gameProcess != null) { Tell(T("Please quit the game first.", "Bitte erst das Spiel beenden.")); return; }
+                if (setup != null) { Tell(T("The setup is still running. Please wait until it is done.", "Die Einrichtung läuft noch. Bitte warte, bis sie fertig ist.")); return; }
                 go!.IsEnabled = false;
                 try { await Update.Install(r, Root, n => Dispatcher.BeginInvoke(() => go.Content = $"{n} %")); }
                 catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException) { Tell(e.Message); Rebuild(); return; }
