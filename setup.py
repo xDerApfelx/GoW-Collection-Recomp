@@ -101,8 +101,9 @@ def tools():
     if not (DEPS / 'SDL2-2.32.10').exists():
         unpack(download(GITHUB + 'libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip',
                         'af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e'), DEPS / 'SDL2-2.32.10')
-    if not (DEPS / 'ffmpeg').exists():   # BtbN rebuilds this file every day, so it has no fixed checksum
-        unpack(download(GITHUB + 'BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip'), DEPS / 'ffmpeg')
+    if not (DEPS / 'ffmpeg').exists():   # a month's last build: BtbN keeps those, the daily ones go after two weeks
+        unpack(download(GITHUB + 'BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-31-12-43/ffmpeg-n9.1-70-g8012bd6348-win64-lgpl-shared-9.1.zip',
+                        'c673ee8c24b61fcbbd7dba23e7f18a30dd4087f995c728b647ad2e4f2faab6bb'), DEPS / 'ffmpeg')
     fsr = DEPS / 'fidelityfx-2.4.0'
     for name, want in FSR_FILES.items():
         if not (fsr / name).exists():

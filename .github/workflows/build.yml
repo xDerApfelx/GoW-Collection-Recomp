@@ -31,6 +31,9 @@ jobs:
           cd $env:PLAYER
           deps/python/python.exe -c "import setup; setup.runtime(); setup.tools(); print(len(setup.app_keys(1)), len(setup.app_keys(0x13)))"
           if ($LASTEXITCODE) { exit 1 }
+          foreach ($f in 'ffmpeg/bin/avcodec-63.dll', 'ffmpeg/bin/avutil-61.dll', 'ffmpeg/bin/swresample-7.dll', 'ffmpeg/include/libavcodec/avcodec.h', 'SDL2-2.32.10/lib/x64/SDL2.dll', 'cmake/bin/cmake.exe', 'ninja/ninja.exe', 'llvm-mingw/bin/clang++.exe') {
+            if (-not (Test-Path "deps/$f")) { throw "Missing: deps/$f" }
+          }
       - name: Test the launcher of the package
         run: |
           cd $env:PLAYER
