@@ -1,0 +1,26 @@
+name: Translation
+description: A text in the launcher that is wrong, odd or missing
+title: "[Translation] "
+labels: [translation, new]
+body:
+  - type: markdown
+    attributes:
+      value: The translations were made with AI. Be as direct as you like, and write in any language. One word is enough.
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, and how would you say it?
+      placeholder: "It says: ...  Better: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot
+      description: Only if it helps

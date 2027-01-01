@@ -388,6 +388,10 @@
   "{0}: you have the latest version.": "{0}: у вас последняя версия.",
   "{0}: the check failed ({1})": "{0}: проверка не удалась ({1})",
   "The download is damaged. Nothing was changed.": "Загрузка повреждена. Ничего не изменено.",
-  "The package is not complete. Nothing was changed.": "Пакет неполный. Ничего не изменено."
+  "The package is not complete. Nothing was changed.": "Пакет неполный. Ничего не изменено.",
+  "Translated with AI. Does something sound wrong? Please tell us on the Support page.": "Переведено с помощью ИИ. Что-то звучит неправильно? Сообщите нам на странице «Помощь».",
+  "A wrong or odd translation": "Неверный или странный перевод",
+  "Opens a short form on GitHub. Just write what you would say instead, in any language.": "Открывает короткую форму на GitHub. Просто напишите, как сказали бы вы, на любом языке.",
+  "Report it": "Сообщить"
  }
 }

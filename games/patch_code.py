@@ -1,5 +1,5 @@
 """Changes the generated game code in the few places that cannot be reached from outside.
-Usage: python games/patch_code.py <game> (build-game.ps1 does this before every build; running it twice is harmless)."""
+Usage: python games/patch_code.py <game> (build-game.py does this before every build; running it twice is harmless)."""
 import pathlib, sys
 
 HEAD = 'extern "C" int gow_border(void); extern "C" void gow_cheats(int, uint32_t, uint32_t); extern "C" void gow_hit(int, uint32_t, double);'

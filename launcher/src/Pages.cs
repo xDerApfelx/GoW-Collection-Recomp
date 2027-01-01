@@ -401,6 +401,7 @@ sealed partial class MainWindow
             ExportLogs(f); System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{f}\""); Form("problem");
         }, true), double.NaN));
         l.Children.Add(Line(T("An idea or a wish", "Eine Idee oder ein Wunsch"), T("A new option, better graphics, anything else.", "Eine neue Option, bessere Grafik oder etwas anderes."), MakeButton(T("Suggest", "Vorschlagen"), () => Form("idea")), double.NaN));
+        l.Children.Add(Line(T("A wrong or odd translation", "Eine falsche oder komische Übersetzung"), T("Opens a short form on GitHub. Just write what you would say instead, in any language.", "Öffnet ein kurzes Formular auf GitHub. Schreib einfach, wie du es sagen würdest, in jeder Sprache."), MakeButton(T("Report it", "Melden"), () => Update.Open($"https://github.com/{Update.Repo}/issues/new?template=translation.yml&language={Uri.EscapeDataString(Languages.Now.Name)}")), double.NaN));
         l.Children.Add(Line(T("How does it run on your PC?", "Wie läuft es auf deinem PC?"), T("Especially welcome for NVIDIA and Intel cards, which we cannot test ourselves.", "Besonders hilfreich bei NVIDIA- und Intel-Karten, die wir selbst nicht testen können."), MakeButton(T("Give feedback", "Rückmeldung geben"), () => Form("feedback")), double.NaN));
         l.Children.Add(Line(T("Only the report", "Nur der Bericht"), T("Saves the same ZIP file where you like.", "Speichert dieselbe ZIP-Datei, wo du möchtest."), MakeButton(T("Export", "Exportieren"), () =>
         {

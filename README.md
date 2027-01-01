@@ -210,7 +210,8 @@ The launcher sends no usage data. It only asks GitHub for updates, and loads fou
 ## Translations
 
 A language is one file in [launcher/languages](launcher/languages): English on the left, the translation on the right. The
-present ones were made by machine, so corrections are very welcome. For a new language, copy a file, name it after the
+present ones were made with AI. If something sounds wrong, [say so](https://github.com/xDerApfelx/GoW-Collection-Recomp/issues/new?template=translation.yml), as directly as you like
+and in any language; one word is enough. For a new language, copy a file, name it after the
 language (`pt.json`) and put it into the same folder: the launcher offers it at once. Whatever is missing appears in English.
 
 ## Help and feedback
@@ -240,7 +241,10 @@ reports from NVIDIA and Intel are especially welcome.
 
 **Is God of War III or Ascension included?** No, only the two collections with their four games.
 
-**Does it run on Linux, Steam Deck or a Mac?** Not yet. Linux is planned.
+**Does it run on Linux, Steam Deck or a Mac?** Nobody has played it there yet. The setup is prepared for it: with Python 3.12,
+`python3 setup.py "/path/to/your/copy"` builds the same Windows programs, and the launcher is meant to run through Proton or Wine.
+We have no such PC to play on, so if you try it, please [tell us](https://github.com/xDerApfelx/GoW-Collection-Recomp/issues/new?template=feedback.yml)
+how far you got. On a Mac it is even less certain: the games need Direct3D 12 and a processor with AVX2.
 
 **More than 60 FPS?** Up to 240, at the right game speed. 60 is like the original and the safest choice.
 
@@ -263,7 +267,7 @@ reports from NVIDIA and Intel are especially welcome.
 ```powershell
 python setup.py "D:\God of War Collection" "D:\Volume II.dec.iso"   # what the launcher does
 python setup.py --help                          # all options, such as --games gow1
-.\build-game.ps1 gow1                           # build one game again
+python build-game.py gow1                       # build one game again
 .\build-launcher.ps1                            # needs the .NET 9 SDK
 .\build-runtime.ps1                             # build the runtime and run its tests
 python -m unittest discover tests               # tests of the setup

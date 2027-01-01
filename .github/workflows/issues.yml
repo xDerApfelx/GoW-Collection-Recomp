@@ -22,6 +22,7 @@ jobs:
           label enhancement a2eeef "An idea or a wish"
           label feedback 0e8a16 "How it runs, what people like"
           label new fbca04 "Nobody has looked at it yet"
+          label translation c5def5 "A text in the launcher"
           label "needs info" d4c5f9 "Waiting for an answer from the reporter"
           label "cannot reproduce" e4e669 "Did not happen here"
           for a in crash graphics performance sound controls saves setup launcher updates gameplay mods; do label "$a" 5319e7 "Area: $a"; done

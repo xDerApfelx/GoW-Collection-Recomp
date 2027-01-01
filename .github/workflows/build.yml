@@ -3,7 +3,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, next]
     tags: ['v*']
   pull_request:
 permissions:
@@ -73,6 +73,70 @@ jobs:
           path: |
             build/release/GoW-*.zip
             build/release/notes.md
+  elsewhere:   # Linux and macOS: the setup runs there by itself and builds the same Windows programs. A failure here stops no release
+    needs: check
+    continue-on-error: true   # until it has worked once
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m unittest discover tests
+      - name: Download the tools and the runtime as the setup does
+        run: python -c "import setup; setup.runtime(); setup.tools()"
+      - name: Build everything except the games' own code
+        run: python tests/tiny_game.py
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: tiny
+          path: build/gow1
+  wine:   # does the launcher answer, and does a program built on Linux start?
+    needs: [package, elsewhere]
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    env:
+      WINEDEBUG: -all
+      WINEPREFIX: /tmp/wine
+    steps:
+      - run: sudo dpkg --add-architecture i386 && sudo apt-get update -q && sudo apt-get install -yq wine64 wine xvfb
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: package
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: tiny
+          path: tiny
+      - run: |
+          unzip -q package/GoW-*.zip -d player || unzip -q "$(find package -name 'GoW-*.zip' | head -1)" -d player
+          wine --version; xvfb-run -a wineboot -i
+      - name: Python and the setup of the package
+        run: cd player/* && xvfb-run -a timeout 300 wine deps/python/python.exe setup.py --help
+      - name: The launcher's own tests
+        run: |
+          cd player/*; xvfb-run -a timeout 300 wine 'God of War Collection.exe' --test result.txt; code=$?
+          cat result.txt; exit $code
+      - name: Every page of the launcher
+        if: ${{ !cancelled() }}
+        run: |
+          cd player/*; xvfb-run -a timeout 300 wine 'God of War Collection.exe' --pictures pages
+          ls pages | wc -l; test "$(ls pages | wc -l)" -gt 9
+      - name: The program built on Linux
+        if: ${{ !cancelled() }}
+        run: cd tiny && (xvfb-run -a timeout 60 wine gow1.exe || true) 2>&1 | head -40
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pages-under-wine
+          path: player/*/pages
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: package

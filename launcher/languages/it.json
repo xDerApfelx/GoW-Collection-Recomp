@@ -388,6 +388,10 @@
   "{0}: you have the latest version.": "{0}: hai l'ultima versione.",
   "{0}: the check failed ({1})": "{0}: la ricerca non è riuscita ({1})",
   "The download is damaged. Nothing was changed.": "Il download è danneggiato. Non è stato cambiato nulla.",
-  "The package is not complete. Nothing was changed.": "Il pacchetto non è completo. Non è stato cambiato nulla."
+  "The package is not complete. Nothing was changed.": "Il pacchetto non è completo. Non è stato cambiato nulla.",
+  "Translated with AI. Does something sound wrong? Please tell us on the Support page.": "Tradotto con l'IA. Qualcosa suona sbagliato? Diccelo nella pagina Aiuto.",
+  "A wrong or odd translation": "Una traduzione sbagliata o strana",
+  "Opens a short form on GitHub. Just write what you would say instead, in any language.": "Apre un breve modulo su GitHub. Scrivi semplicemente come lo diresti tu, in qualsiasi lingua.",
+  "Report it": "Segnala"
  }
 }

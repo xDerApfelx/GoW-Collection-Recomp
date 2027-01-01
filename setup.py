@@ -1,12 +1,12 @@
-"""Sets everything up from your own copy of the games. The launcher runs this; by hand it needs Windows and Python 3.12.
+"""Sets everything up from your own copy of the games. The launcher runs this; by hand it needs Python 3.12.
 
     python setup.py "D:\\Games\\God of War Collection" "D:\\Games\\Volume II.iso"
 
 A copy can be an extracted disc folder, a jailbreak folder (both hold PS3_GAME) or a decrypted ISO. Folders are
 only read, never changed. An ISO is unpacked to work/disc, which needs as much free space as the ISO itself.
+On Linux and macOS the games become the same Windows programs, for Proton or Wine: python3 setup.py "/games/God of War"
 Running it again continues where it stopped. Everything it does is written to work/setup.log."""
-import argparse, hashlib, json, math, os, queue, re, shutil, struct, subprocess, sys, threading, time, urllib.request, zipfile
-import _winapi
+import argparse, hashlib, json, math, os, queue, re, shutil, struct, platform, subprocess, sys, tarfile, threading, time, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -22,6 +22,8 @@ PYPI = 'https://files.pythonhosted.org/packages/'
 KEY_VAULT = 'https://raw.githubusercontent.com/RPCS3/rpcs3/v0.0.44/rpcs3/Crypto/key_vault.cpp'
 FSR = GITHUB + 'GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/v2.4.0/Kits/FidelityFX/signedbin/'
 SECTOR = 2048
+SYSTEM = sys.platform   # win32, linux or darwin
+TOOLS = DEPS if SYSTEM == 'win32' else DEPS / SYSTEM   # programs for this system; what the games load is for Windows everywhere
 
 
 GERMAN = '--german' in sys.argv
@@ -99,21 +101,29 @@ def download(url, want=None, name=None):
 
 
 def unpack(archive, target, part='', without=()):
-    """Unpacks a ZIP whose files are all in one top folder, without that folder. part: only this folder of it."""
+    """Unpacks a ZIP or tar.xz whose files are all in one top folder, without that folder. part: only this folder of it."""
     say(T(f'   Unpacking {archive.name}', f'   Entpacke {archive.name}'))
     tmp = target.with_name(target.name + '.new')
     shutil.rmtree(tmp, ignore_errors=True)
-    with zipfile.ZipFile(archive) as z:
-        z.extractall(tmp, [n for n in z.namelist() if n.startswith(part) and not any(f'/{w}/' in n for w in without)])
+    def wanted(name):
+        return name.startswith(part) and not any(f'/{w}/' in name for w in without)
+    if archive.name.endswith('.tar.xz'):
+        with tarfile.open(archive) as t:
+            t.extractall(tmp, [m for m in t if wanted(m.name)], filter='data')
+    else:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(tmp, [n for n in z.namelist() if wanted(n)])
     target.parent.mkdir(parents=True, exist_ok=True)
     (tmp / part if part else next(tmp.iterdir())).rename(target)
     shutil.rmtree(tmp)
 
 
 def tools():
-    if not (DEPS / 'llvm-mingw').exists():
-        unpack(download(GITHUB + 'mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip',
-                        '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'), DEPS / 'llvm-mingw',
+    if SYSTEM not in COMPILERS or SYSTEM == 'linux' and platform.machine() != 'x86_64':
+        raise SetupError(T(f'There are no tools for this system ({SYSTEM}, {platform.machine()}).', f'Für dieses System gibt es keine Werkzeuge ({SYSTEM}, {platform.machine()}).'))
+    if not (TOOLS / 'llvm-mingw').exists():
+        name, want = COMPILERS[SYSTEM]
+        unpack(download(GITHUB + 'mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-' + name, want), TOOLS / 'llvm-mingw',
                without=('armv7-w64-mingw32', 'i686-w64-mingw32', 'aarch64-w64-mingw32'))   # other processors, 0.2 GB
     if not (DEPS / 'SDL2-2.32.10').exists():
         unpack(download(GITHUB + 'libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-VC.zip',
@@ -126,18 +136,36 @@ def tools():
         if not (fsr / name).exists():
             fsr.mkdir(parents=True, exist_ok=True)
             shutil.copy(download(FSR + name, want), fsr / name)
-    for name, part, url, want in WHEELS:
-        if not (DEPS / name).exists():
-            unpack(download(PYPI + url, want), DEPS / name, part)
+    for name, part, url, want in WHEELS[SYSTEM]:
+        if not (TOOLS / name).exists():
+            unpack(download(PYPI + url, want), TOOLS / name, part)
+    if SYSTEM != 'win32':   # a ZIP does not say which files are programs
+        for f in (TOOLS / 'ninja/ninja', *(TOOLS / 'cmake/bin').iterdir()):
+            f.chmod(0o755)
     shutil.rmtree(CACHE, ignore_errors=True)   # 0.3 GB, all of it unpacked now
 
 
-WHEELS = (
+COMPILERS = {   # one version for all: the games are the same everywhere
+    'win32': ('x86_64.zip', '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797'),
+    'linux': ('ubuntu-22.04-x86_64.tar.xz', '7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be'),
+    'darwin': ('macos-universal.tar.xz', 'b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c'),
+}
+WHEELS = {'win32': (
     ('cmake', 'cmake/data', '2c/ce/475f5b71b30c31072d2ad0740fac7a34c9971e94aea4ee9bf64813dba7ad/cmake-4.5.2-py3-none-win_amd64.whl',
      'e09c9d6a270c6c2dbf3cc281003c2e9b99d6675a17256b6ea8bbf27be88c88e4'),
     ('ninja', 'ninja-1.13.2.data/scripts', '3f/dd/3766b5f4d32e8a9b97d195496b0b01fbbe2e1a41669dab0cd6492a6ce199/ninja-1.13.2-py3-none-win_amd64.whl',
      '1293f4078278b70d0ee4b6cc8f3a9e030656c9b2f59909970343c4fe76070118'),
-)
+), 'linux': (
+    ('cmake', 'cmake/data', 'fe/82/22f487c08968f1d3251f1afbe2dc2261f1bf3f92d99297f664868526a16c/cmake-4.5.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl',
+     '5e0d6b0a0e2a1feef1d9e6d5b902cc50778adffd5f1b0117981a50da08cb01cb'),
+    ('ninja', 'ninja-1.13.2.data/scripts', '6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl',
+     '65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c'),
+), 'darwin': (
+    ('cmake', 'cmake/data', '7e/39/d0cde8b4b9ff1966d42aa3da75e23274462f4735f631e8398bd561387287/cmake-4.5.2-py3-none-macosx_10_10_universal2.whl',
+     '3babd61f17ad99759fc0f1a3a2ad44bf1afd710bee360874d5c9533ee2af22f8'),
+    ('ninja', 'ninja-1.13.2.data/scripts', 'b5/b8/90a9518f2264637084d6199bc20c2f3fb97fefc4c474d277720150c3bd6d/ninja-1.13.2-py3-none-macosx_10_9_universal2.whl',
+     'fd82e26c0706ad4ab88e5fdd26f3fab0a987a90f810160f6c322e752c6af298b'),
+)}
 FSR_FILES = {
     'amd_fidelityfx_loader_dx12.dll': 'e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb',
     'amd_fidelityfx_upscaler_dx12.dll': 'aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace',
@@ -205,7 +233,9 @@ def translate(game):
     h = hashlib.sha256()
     for f in (ROOT / 'translate-game.py', *sorted((KIT / 'ps3kit/tools').rglob('*.py'))):
         h.update(f.read_bytes())
-    if not made.exists() or made.read_text() != h.hexdigest():
+    if not made.exists() or made.read_text() != h.hexdigest():   # so a change to translate-game.py costs every player a new translation
+        for f in made.parent.glob('ppu_recomp*'):   # with the .orig files of patch_code.py: nothing of an older one stays
+            f.unlink()
         call(sys.executable, '-X', 'utf8', ROOT / 'translate-game.py', game, game=game, end=15)
         made.write_text(h.hexdigest())
 
@@ -256,7 +286,7 @@ class Work:
 def call(*command, game, start=0, end=100):
     """Runs a program. Its output goes to the log; shown is how far the game is, from start to end percent."""
     log('> ' + ' '.join(str(c) for c in command))
-    env = {**os.environ, 'GOW_PYTHON': sys.executable, 'PYTHONUTF8': '1'}
+    env = {**os.environ, 'PYTHONUTF8': '1'}
     p = subprocess.Popen([str(c) for c in command], cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     lines = queue.Queue()
 
@@ -430,6 +460,18 @@ def identify(path):
     return source, disc
 
 
+def link(folder, there):
+    """Makes the folder appear in a second place, without a copy. On Windows a junction, which needs no special rights."""
+    if SYSTEM == 'win32':
+        import _winapi
+        try:
+            return _winapi.CreateJunction(str(folder), str(there))
+        except OSError:   # Wine may not have junctions
+            if there.exists():
+                there.rmdir()
+    os.symlink(folder, there, target_is_directory=True)
+
+
 def take(path):
     """Checks one copy and makes it available as work/disc/<disc>/PS3_GAME. Returns the disc's ID."""
     source, disc = identify(path)
@@ -445,7 +487,7 @@ def take(path):
         elif there.exists() and not (target / 'complete').exists():
             shutil.rmtree(there)   # what is left of an ISO that was not unpacked completely
         if not there.exists():
-            _winapi.CreateJunction(str(source.path.resolve() / 'PS3_GAME'), str(there))
+            link(source.path.resolve() / 'PS3_GAME', there)
     elif not (target / 'complete').exists():
         if os.path.isjunction(there) or there.is_symlink():
             raise SetupError(T(f'{disc} is already set up from a folder.', f'{disc} ist schon aus einem Ordner eingerichtet.'))
@@ -522,8 +564,8 @@ def main():
         raise SetupError(f'Unknown game: {", ".join(unknown)}')
     WORK.mkdir(exist_ok=True)
     (WORK / 'setup.log').write_text('', 'utf8')
-    log(f'Python {sys.version}, Windows {sys.getwindowsversion().build}, {len(str(ROOT))} characters in the path')
-    if len(str(ROOT)) > 90:   # the compiler's files lie deep below it, and Windows allows 260
+    log(f'Python {sys.version}, {platform.platform()}, {len(str(ROOT))} characters in the path')
+    if SYSTEM == 'win32' and len(str(ROOT)) > 90:   # the compiler's files lie deep below it, and Windows allows 260
         raise SetupError(T(f'The path {ROOT} is too long. Move the folder to a shorter one, such as C:\\Games\\GoW.', f'Der Pfad {ROOT} ist zu lang. Bitte den Ordner an einen kürzeren Ort legen, zum Beispiel C:\\Games\\GoW.'))
     step(T('[1/4] Your games', '[1/4] Deine Spiele'), 0, .1)
     for c in a.copy:
@@ -544,7 +586,7 @@ def main():
     for n, g in enumerate(games, 1):
         step(T('[4/4] Building ', '[4/4] Baue ') + f'{GAMES[g]["name"]} ({n}/{len(games)})', .2 + .8 * (n - 1) / len(games), .2 + .8 * n / len(games))
         translate(g)
-        call('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ROOT / 'build-game.ps1', g, game=g, start=15)
+        call(sys.executable, '-X', 'utf8', ROOT / 'build-game.py', g, game=g, start=15)
     step(T('Done.', 'Fertig.'), 1, 1)
 
 
