@@ -38,7 +38,8 @@ PC. We tested them up to their first fights, not from beginning to end. So expec
 | Movies, and skipping them | ✅ | ✅ | ✅ | ✅ |
 | First fights | ✅ | ✅ | ✅ | ✅ |
 | Dying and going on from the checkpoint | ✅ | ✅ | ✅ | ✅ |
-| Saving at a save point and loading after a restart | ❔ | ❔ | ❔ | ❔ |
+| Saving, and loading after a restart (our test started the save) | ✅ | ✅ | ✅ | ✅ |
+| Saving at a save point while playing | ❔ | ❔ | ❔ | ❔ |
 | Trophies unlocked while playing | ❔ | ❔ | ❔ | ❔ |
 | Played to the end | ❔ | ❔ | ❔ | ❔ |
 | Extras after the end, such as challenges and bonus movies | ❔ | ❔ | ❔ | ❔ |
