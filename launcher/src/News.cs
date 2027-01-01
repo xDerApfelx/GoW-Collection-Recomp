@@ -1,0 +1,32 @@
+using static Gow.Core;
+
+namespace Gow;
+
+/// <summary>What has changed; newest version first.</summary>
+static class News
+{
+    public static (string Title, string[] Points)[] List =>
+    [
+        ("0.3.0",
+        [
+            T("Setup in the launcher: folder, jailbreak folder or decrypted ISO, program files are decrypted automatically.", "Einrichtung im Launcher: Ordner, Jailbreak-Ordner oder entschlüsselte ISO, die Programme werden automatisch entschlüsselt."),
+            T("Updates with one click, with a look at what is new.", "Updates mit einem Klick, mit einem Blick auf die Neuerungen."),
+            T("The launcher starts in English; German is the second language.", "Der Launcher startet auf Englisch, Deutsch ist die zweite Sprache."),
+            T("Nothing else to install: setup, tools and decryption are part of the launcher.", "Nichts weiter zu installieren: Einrichtung, Werkzeuge und Entschlüsselung stecken im Launcher."),
+            T("Reports with better logs, and forms for problems, ideas and feedback.", "Berichte mit besseren Protokollen und Formulare für Probleme, Ideen und Rückmeldungen."),
+        ]),
+        ("0.2.0",
+        [
+            T("FSR 4 and FSR 3.1 in all four games: sharper picture, calmer edges.", "FSR 4 und FSR 3.1 in allen vier Spielen: schärferes Bild, ruhigere Kanten."),
+            T("God of War 1 and 2 fill the whole screen. The black border can be brought back.", "God of War 1 und 2 füllen das ganze Bild. Der schwarze Rand lässt sich zurückholen."),
+            T("God of War 1 and 2 in 4K need only a quarter of the graphics power.", "God of War 1 und 2 in 4K brauchen nur noch ein Viertel der Grafikleistung."),
+            T("Up to 240 frames per second at the right game speed.", "Bis 240 Bilder pro Sekunde, das Spieltempo bleibt richtig."),
+            T("Skip movies with START or always, in all four games.", "Filme überspringen mit START oder immer, in allen vier Spielen."),
+            T("New sliders for brightness, contrast and gamma.", "Neue Regler für Helligkeit, Kontrast und Gamma."),
+            T("Cheats: invincible, infinite magic, rage always full, many red orbs.", "Cheats: unverwundbar, unendlich Magie, Zorn immer voll, viele rote Kugeln."),
+            T("Field of view (FOV) up to +30 % (Graphics page).", "Sichtfeld (FOV) bis +30 % (Seite Grafik)."),
+            T("Health bar for the enemy hit last (Game page).", "Lebensbalken für den zuletzt getroffenen Gegner (Seite Spiel)."),
+            T("A shortcut for each game.", "Verknüpfung für jedes Spiel einzeln."),
+        ]),
+    ];
+}

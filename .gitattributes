@@ -1,0 +1,4 @@
+* text=auto
+*.patch -text
+/.github export-ignore
+/.gitattributes export-ignore

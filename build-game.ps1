@@ -1,0 +1,21 @@
+# Builds one game of the collection: .\build-game.ps1 gow1
+param([string]$Game = 'gow1', [switch]$Configure)
+$ErrorActionPreference = 'Stop'
+$r = $PSScriptRoot -replace '\\', '/'
+$env:PATH = "$r/deps/llvm-mingw/bin;$r/deps/cmake/bin;$r/deps/ninja;$env:PATH"
+$python = if ($env:GOW_PYTHON) { $env:GOW_PYTHON } elseif (Test-Path "$r/deps/python/python.exe") { "$r/deps/python/python.exe" } else { (Get-Command python).Source }
+$python = $python -replace '\\', '/'
+$cache = "$r/build/$Game/CMakeCache.txt"   # from another place or another Python: start over
+if ((Test-Path $cache) -and -not ((Select-String $cache -SimpleMatch "CMAKE_HOME_DIRECTORY:INTERNAL=$r/games" -Quiet) -and (Select-String $cache -SimpleMatch "=$python" -Quiet))) { Remove-Item $cache, "$r/build/$Game/build.ninja" -ErrorAction SilentlyContinue }
+if ($Configure -or -not (Test-Path "$r/build/$Game/build.ninja")) {
+    cmake -S "$r/games" -B "$r/build/$Game" -G Ninja "-DGAME=$Game" "-DCMAKE_TOOLCHAIN_FILE=$r/cmake/llvm-mingw.cmake" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG" -DPS3RECOMP_FFMPEG_RUNTIME=ON "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=$r/deps/ffmpeg/include" -DPS3RECOMP_PAD_SDL2=ON "-DSDL2_DIR=$r/deps/SDL2-2.32.10/cmake" "-DPython3_EXECUTABLE=$python"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+& $python "$r/games/patch_code.py" $Game
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# The large translated files need 2-4 GB of RAM each.
+$jobs = [int][Math]::Max(1, [Math]::Min([Math]::Min(7, $env:NUMBER_OF_PROCESSORS), [Math]::Floor((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 4GB)))
+ninja -C "$r/build/$Game" -j $jobs -k 0 $Game
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+Copy-Item "$r/deps/ffmpeg/bin/avcodec-63.dll", "$r/deps/ffmpeg/bin/avutil-61.dll", "$r/deps/ffmpeg/bin/swresample-7.dll", "$r/deps/SDL2-2.32.10/lib/x64/SDL2.dll" "$r/build/$Game/"
+Set-Content "$r/build/$Game/built" (Get-Date -Format s)   # the launcher offers to build again when its sources are newer

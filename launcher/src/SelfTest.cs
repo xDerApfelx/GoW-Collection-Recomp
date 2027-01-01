@@ -1,0 +1,123 @@
+// Self-test without a window: "God of War Collection.exe" --test <result file>
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+namespace Gow;
+
+static class SelfTest
+{
+    public static string All(out bool good)
+    {
+        var b = new StringBuilder(); var ok = true;
+        void P(string what, bool r, string info = "") { ok &= r; b.AppendLine($"{(r ? "ok    " : "ERROR ")} {what}{(info == "" ? "" : ": " + info)}"); }
+        void Run(string what, Action f) { try { f(); } catch (Exception e) { P(what, false, e.ToString()); } }
+        var tmp = Path.Combine(Path.GetTempPath(), "gowtest" + Environment.ProcessId); Directory.CreateDirectory(tmp);
+        var real = Core.SettingsFile; Core.SettingsFile = Path.Combine(tmp, "e.json");
+        var s = new Game("_test", "Test", "x.elf", "BCES00791", 1280, 720, "");
+        try
+        {
+            Run("Settings", () =>
+            {
+                Core.LoadSettings();
+                P("Defaults are valid", Core.Options.All(o => o.Valid(o.Default)), string.Join(",", Core.Options.Where(o => !o.Valid(o.Default)).Select(o => o.Id)));
+                P("Presets are valid", Core.Presets.All(v => v.Values.All(w => Core.Options.First(o => o.Id == w.Key).Valid(w.Value))));
+                Core.Set("aniso", "4"); Core.Set("game", "gos"); Core.LoadSettings();
+                P("Saving and loading", Core.W("aniso") == "4" && Core.Selected.Id == "gos");
+                File.WriteAllText(Core.SettingsFile, """{"aniso":"99","sharpness":"abc","scaling":"dlss","smoothing":"1","game":"gow9","pad.cross":"zz","vsync":0}"""); Core.LoadSettings();
+                P("Broken values are replaced", Core.W("aniso") == "16" && Core.W("sharpness") == "60" && Core.W("scaling") == "fsr" && Core.W("smoothing") == "high" && Core.Selected.Id == "gow1" && Core.Values["pad.cross"] == "a");
+                File.WriteAllText(Core.SettingsFile, "{broken"); Core.LoadSettings(); P("Broken file", Core.W("aniso") == "16");
+                Core.AssignKey("cross", 1, "J");
+                Core.Set("display", "0"); Core.Set("window", "1920x1080"); Core.Set("scaling", "fsr3"); Core.Set("resolution", "100"); Core.Set("resolution2", "200");
+                P("FSR 4 / 3.1: camera per collection, never above the output size", Core.GameEnvironment(Core.Games[0]).GetValueOrDefault("FSR3_CAM_REG") == "256" && !Core.GameEnvironment(Core.Games[2]).ContainsKey("FSR3_SCALE") && Core.GameEnvironment(Core.Games[0])["PS3_SCALE_FILTER"] == "fsr", Core.FsrFolder);
+                Core.Set("resolution2", "100"); P("FSR 4 / 3.1: Volume II", Core.GameEnvironment(Core.Games[2]).GetValueOrDefault("FSR3_CAM_REG") == "0");
+                Core.Set("scaling", "fsr"); P("FSR 1 without FSR 4", !Core.GameEnvironment(Core.Games[0]).ContainsKey("FSR3_SCALE"));
+                P("Assigning a key removes it elsewhere", Core.Values["key.cross"] == "Space,J" && Core.Values["key.square"] == "Mouse1");
+                Core.AssignKey("cross", 0, null); P("Clearing a key", Core.Values["key.cross"] == "J");
+            });
+            Run("Environment", () =>
+            {
+                Core.Values = []; File.Delete(Core.SettingsFile); Core.LoadSettings();
+                foreach (var (k, w) in new[] { ("texture_cache", "2048"), ("speakers", "6"), ("movies", "1"), ("monitor", @"\\.\DISPLAY1"), ("card", "X"), ("language", "16") }) Core.Values[k] = w;
+                var source = new StringBuilder();
+                foreach (var o in new[] { "external/GoW-Ascension-Recomp/ps3kit/libs", "external/GoW-Ascension-Recomp/ps3kit/runtime", "games/common", "external/GoW-Ascension-Recomp/ps3kit/include" }.Select(x => Path.Combine(Core.Root, x)).Where(Directory.Exists))
+                    foreach (var f in Directory.EnumerateFiles(o, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".c") || f.EndsWith(".cpp") || f.EndsWith(".h"))) source.Append(File.ReadAllText(f));
+                var q = source.ToString();
+                foreach (var x in Core.Games)
+                {
+                    var e = Core.GameEnvironment(x); var missing = e.Keys.Where(k => !q.Contains($"\"{k}\"")).ToList();
+                    P($"{x.Id}: switches known ({e.Count})", missing.Count == 0, string.Join(",", missing));
+                    P($"{x.Id}: picture size {e["RSX_W"]}x{e["RSX_H"]}", e["RSX_H"] == (x.IsVolume2 ? "1080" : "720") && e["PS3_SKIP_MOVIES"] == "1" && e["PS3_SYS_LANG"] == (x.IsVolume2 ? "16" : "1"));
+                    P($"{x.Id}: can be started", Core.Obstacle(x) == "", Core.Obstacle(x));
+                    var t = Core.Trophies(x); P($"{x.Id}: trophies", t.Count > 20 && t.All(y => y.Name != "" && y.Picture != null), $"{t.Count}, e.g. {t.FirstOrDefault()?.Name}");
+                }
+                var hz = (int)Math.Round((double)(Devices.Monitors.FirstOrDefault(m => m.Name == Core.W("monitor")) ?? Devices.Monitors.First(m => m.Primary)).Hz);
+                foreach (var (target, vsync, goal) in new[] { ("30", "1", 30), ("0", "1", 60), ("120", "0", 120), ("240", "0", 240), ("240", "1", Math.Min(240, Math.Max(60, hz))) })
+                {
+                    Core.Values["fps_limit"] = target; Core.Values["vsync"] = vsync; var e = Core.GameEnvironment(Core.Games[0]);
+                    P($"Frames per second {target}, VSync {vsync}", e["LD_PERF_OVERLAY_FPS"] == $"{goal}" && e["PS3_FPS_LIMIT"] == (goal < 60 ? $"{goal}" : "0") && e.GetValueOrDefault("PS3_VBLANK_HZ", "60") == $"{Math.Max(60, goal)}", $"{goal}");
+                }
+                P("Graphics cards", Devices.Cards.Count > 0, string.Join("; ", Devices.Cards)); P("Monitors", Devices.Monitors.Any(m => m.Primary), string.Join("; ", Devices.Monitors));
+                P("Key names", Devices.KeyName('W') == "W" && Devices.KeyName(0x7A) == null && Devices.KeyName(0xA0) == "LShift" && Devices.KeyText("Semicolon") != "", Devices.KeyText("Semicolon") + " " + Devices.KeyText("Grave"));
+            });
+            Run("Backup", () =>
+            {
+                P("Nothing to back up", Core.BackUp(s) == null);
+                var f = Path.Combine(s.SaveFolder, "GOW", "a.dat"); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "old");
+                var z = Core.BackUp(s)!; P("Backup made", File.Exists(z)); P("Unchanged: no second one", Core.BackUp(s) == null);
+                File.WriteAllText(f, "newer"); Thread.Sleep(1100); Core.RestoreBackup(s, z);
+                P("Restored", File.ReadAllText(f) == "old" && Core.Backups(s).Length == 2);
+                var k = Path.Combine(tmp, "k.zip"); File.WriteAllText(k, "not a zip");
+                try { Core.RestoreBackup(s, k); P("Broken backup refused", false); } catch (InvalidDataException) { P("Broken backup leaves the save alone", File.ReadAllText(f) == "old"); }
+            });
+            Run("Mods", () =>
+            {
+                string Zip(string n, params string[] parts) { var p = Path.Combine(tmp, n + ".zip"); using var z = ZipFile.Open(p, ZipArchiveMode.Create); foreach (var t in parts) { using var w = new StreamWriter(z.CreateEntry(t).Open()); w.Write("x"); } return p; }
+                Core.InstallMod(s, Zip("One", "Wrapper/textures/0123.png", "Wrapper/file.bin"));
+                P("Mod without its wrapping folder", File.Exists(Path.Combine(s.ModFolder, "One", "textures", "0123.png")) && File.Exists(Path.Combine(s.ModFolder, "One", "file.bin")));
+                P("Mod switched on", Core.ActiveMods(s) is ["One"] && Core.GameEnvironment(s)["LD_TEX_PACK"].EndsWith("textures"));
+                try { Core.InstallMod(s, Zip("Evil", "../../out.txt")); P("Escaping the folder refused", false); } catch (IOException) { P("Escaping the folder refused", Core.AllMods(s).Length == 1 && !File.Exists(Path.Combine(Core.Root, "out.txt"))); }
+            });
+            Run("Update", () =>
+            {
+                var b = new MemoryStream();
+                using (var z = new ZipArchive(b, ZipArchiveMode.Create, true))
+                    foreach (var (n, t) in new[] { ("launcher/games.json", "new"), ("games/same.txt", "same"), ("launcher/settings.json", "theirs"), ("saves/gow1/a.dat", "theirs") }) { using var w = new StreamWriter(z.CreateEntry("GoW/" + n).Open()); w.Write(t); }
+                var zip = b.ToArray(); var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLower();
+                var port = new Random().Next(20000, 60000); var at = $"http://localhost:{port}/";
+                string R(string tag, bool pre, string hash) => $$"""{"tag_name":"{{tag}}","draft":false,"prerelease":{{(pre ? "true" : "false")}},"name":"{{tag}}","body":"- note","html_url":"x","assets":[{"name":"a.zip","browser_download_url":"{{at}}a.zip","size":{{zip.Length}},"digest":"sha256:{{hash}}"}]}""";
+                var old = new Version(0, 2, 0);
+                P("Newest finished release wins, whatever its tag looks like", Update.Pick($"[{R("v0.2.0", false, sha)},{R("launcher-0.10.1", false, sha)},{R("v0.9", false, sha)},{R("v9.0.0", true, sha)}]", old)?.Version == new Version(0, 10, 1));
+                P("No update for the same version", Update.Pick($"[{R("v0.2.0", false, sha)}]", old) == null && Update.Pick("[]", old) == null);
+                using var web = new System.Net.HttpListener(); web.Prefixes.Add(at); web.Start(); var list = $"[{R("v99.0.0", false, sha)}]";
+                _ = Task.Run(async () => { while (web.IsListening) { var c = await web.GetContextAsync(); var a = c.Request.Url!.AbsolutePath.EndsWith("a.zip") ? zip : Encoding.UTF8.GetBytes(list); c.Response.ContentLength64 = a.Length; await c.Response.OutputStream.WriteAsync(a); c.Response.Close(); } });
+                var api = Update.Api; Update.Api = at + "repo";
+                Task.Run(Update.Check).Wait(); var found = Update.Newer; P("Update found over the network", found?.Version.Major == 99, Update.State);
+                var root = Path.Combine(tmp, "install"); void Put(string n, string t) { var f = Path.Combine(root, n); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, t); }
+                string Get(string n) => File.ReadAllText(Path.Combine(root, n));
+                Put("launcher/games.json", "old"); Put("games/same.txt", "same"); Put("launcher/settings.json", "mine"); Put("saves/gow1/a.dat", "mine"); File.SetLastWriteTimeUtc(Path.Combine(root, "games", "same.txt"), new DateTime(2020, 1, 1));
+                P("Updates are installed, but not over a Git checkout", Update.CanInstall(found!, root) && !Update.CanInstall(found!, Core.Root) == Directory.Exists(Path.Combine(Core.Root, ".git")));
+                try { Task.Run(() => Update.Install(found! with { Package = (at + "a.zip", new string('0', 64), zip.Length) }, root, _ => { })).GetAwaiter().GetResult(); P("Wrong checksum refused", false); } catch (IOException) { P("Wrong checksum refused, nothing changed", Get("launcher/games.json") == "old" && !Directory.Exists(Path.Combine(root, "update"))); }
+                var percent = 0; Task.Run(() => Update.Install(found!, root, n => percent = n)).GetAwaiter().GetResult();
+                P("Update installed", Get("launcher/games.json") == "new" && percent == 100); P("Settings and saves kept", Get("launcher/settings.json") == "mine" && Get("saves/gow1/a.dat") == "mine");
+                P("Unchanged files keep their date", File.GetLastWriteTimeUtc(Path.Combine(root, "games", "same.txt")).Year == 2020 && Directory.GetFiles(root, "*.old", SearchOption.AllDirectories).Length == 0);
+                web.Stop(); Task.Run(Update.Check).Wait(); P("A failed check says so", Update.State.Contains("failed"), Update.State);
+                Update.Api = api; Update.Newer = null; Update.State = "";
+            });
+            Run("Report", () =>
+            {
+                var n = Environment.UserName;
+                P("Name removed", !Core.Anonymise($@"C:\Users\{n}\x {n} C:/Users/{n}/y").Contains(n, StringComparison.OrdinalIgnoreCase));
+                var start = Path.Combine(s.LogFolder, "2099-01-01_00-00-00"); Directory.CreateDirectory(start);
+                P("A crash is named in the log", Core.Ending(s, unchecked((int)0xC0000005), 125) == "crashed (access violation)" && File.ReadAllText(Path.Combine(start, "info.log")).Contains("After 2 min 5 s: crashed (access violation), code 0xC0000005"));
+                var z = Path.Combine(tmp, "report.zip"); Core.ExportLogs(z);
+                using var a = ZipFile.OpenRead(z); P("Report", a.GetEntry("system.txt") != null && a.GetEntry("settings.json") != null, $"{a.Entries.Count} files");
+            });
+        }
+        finally
+        {
+            Core.SettingsFile = real;
+            foreach (var o in new[] { tmp, s.Folder, s.ModFolder }) if (Directory.Exists(o)) Directory.Delete(o, true);
+        }
+        good = ok; return b.ToString();
+    }
+}

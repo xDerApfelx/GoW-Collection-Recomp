@@ -1,0 +1,30 @@
+name: Feedback
+description: How it runs on your PC, what you like and what you do not
+title: "[Feedback] "
+labels: [feedback, new]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: How was it?
+      description: How far did you play? How many FPS, with which resolution and upscaler? Anything that stood out?
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: Your PC
+      description: The launcher fills this in. Results from NVIDIA and Intel cards are especially welcome, we can only test on AMD.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Pictures, videos, report
+      description: If you like

@@ -1,0 +1,525 @@
+// The launcher without its window: settings, state of the games, starting, backups, logs, mods, trophies.
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+namespace Gow;
+
+record Game(string Id, string Name, string Elf, string Disc, int Width, int Height, string Trophies)
+{
+    public bool IsVolume2 => Disc == "BCES01277";
+    public string Folder => Path.Combine(Core.SavesFolder, Id);
+    public string Program => Path.Combine(Core.Root, "build", Id, Id + ".exe");
+    public string Picture => new[] { Path.Combine(Core.Root, "work", "launcher", Id + "_card.jpg"), Path.Combine(Core.Root, "work", "disc", Disc, "PS3_GAME", "PIC1.PNG") }.FirstOrDefault(File.Exists) ?? "";
+    public string SaveFolder => Path.Combine(Folder, "gamedata", "dev_hdd0", "home", "00000001", "savedata");
+    public string ShaderFolder => Path.Combine(Folder, "scratch", "rsx_shader_cache_v2");
+    public string ModFolder => Path.Combine(Core.Root, "mods", Id);
+    public string LogFolder => Path.Combine(Folder, "logs");
+    public string BackupFolder => Path.Combine(Folder, "backups");
+}
+
+/// <summary>One setting. Choices: fixed values. Slider: a number from 0 to Max. On/off: the values 0 and 1.</summary>
+class Option
+{
+    public required string Id, Page, Group, Title, Hint, Default;
+    public Func<Game, (string Value, string Text, string? Disabled)[]>? Choices;
+    public int Max, Step = 5;
+    public string Unit = " %";
+    public bool Slider => Max > 0;
+    public bool OnOff => Choices == null && !Slider;
+    public Func<Game, bool> OnlyFor = _ => true;
+    public bool Valid(string w)
+    {
+        if (OnOff) return w is "0" or "1";
+        if (Slider) return int.TryParse(w, out var z) && z >= 0 && z <= Max;
+        return Id is "monitor" or "card" || Core.Games.Any(s => Choices!(s).Any(a => a.Value == w && a.Disabled == null));
+    }
+}
+
+static class Core
+{
+    public static readonly string Root = Find();
+    public static readonly string SavesFolder = Path.Combine(Root, "saves");
+    public static readonly string ScreenshotsFolder = Path.Combine(Root, "screenshots");
+    public static string SettingsFile = Environment.GetEnvironmentVariable("GOW_SETTINGS") ?? Path.Combine(Root, "launcher", "settings.json");   // the tests use the variable
+    public static readonly string Version = typeof(Core).Assembly.GetName().Version!.ToString(3);
+    public static Dictionary<string, string> Values = [];
+    static readonly JsonElement Data = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "launcher", "games.json"))).RootElement;
+    public static readonly Game[] Games = Data.GetProperty("games").EnumerateObject().Select(p =>
+    {
+        string S(string k) => p.Value.GetProperty(k).GetString()!;
+        return new Game(p.Name, S("name"), S("elf"), S("disc"), p.Value.GetProperty("width").GetInt32(), p.Value.GetProperty("height").GetInt32(), S("trophies"));
+    }).ToArray();
+
+    public static bool English => Values.GetValueOrDefault("interface") != "de";
+    public static string T(string en, string de) => English ? en : de;
+    public static Game Selected => Games.FirstOrDefault(s => s.Id == Values.GetValueOrDefault("game")) ?? Games[0];
+
+    static string Find()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "launcher", "games.json"))) return d.FullName;
+        throw new FileNotFoundException("launcher\\games.json was not found. The program has to stay in the folder of the collection.");
+    }
+
+    // ---- Settings ------------------------------------------------------------------------------------------------
+    static (string, string, string?)[] A(params (string, string)[] a) => a.Select(x => (x.Item1, x.Item2, (string?)null)).ToArray();
+
+    /// <summary>Size of the picture on the monitor: full screen = the monitor, otherwise the window.</summary>
+    public static (int B, int H) Output()
+    {
+        if (W("display") == "1") { var m = Devices.Monitors.FirstOrDefault(x => x.Name == W("monitor")) ?? Devices.Monitors.FirstOrDefault(x => x.Primary); if (m != null) return (m.B, m.H); }
+        var f = W("window").Split('x');
+        return (int.Parse(f[0]), int.Parse(f[1]));
+    }
+    public static string Level(double r) => r > 1.01 ? T("above the monitor", "über dem Monitor") : r > .99 ? T("Native", "Nativ") : r >= .72 ? "Ultra Quality"
+        : r >= .62 ? T("Quality", "Qualität") : r >= .55 ? T("Balanced", "Ausgewogen") : r >= .45 ? "Performance" : "Ultra Performance";
+    static (string, string, string?)[] Resolutions(Game s)
+    {
+        var h = Output().H;
+        return Enumerable.Range(1, s.IsVolume2 ? 3 : 4).Select(i => ($"{i}00", $"{s.Width * i} × {s.Height * i}  ·  {Level((double)s.Height * i / h)} ({100 * s.Height * i / h} %)", (string?)null)).ToArray();
+    }
+    /// <summary>Folder with AMD's FidelityFX files, empty if they are missing.</summary>
+    public static string FsrFolder => new[] { Path.Combine(Root, "fidelityfx"), Path.Combine(Root, "deps", "fidelityfx-2.4.0") }
+        .FirstOrDefault(o => File.Exists(Path.Combine(o, "amd_fidelityfx_loader_dx12.dll")) && File.Exists(Path.Combine(o, "amd_fidelityfx_upscaler_dx12.dll"))) ?? "";
+    /// <summary>FSR 4 uses machine learning and needs a Radeon RX 9000; on every other card AMD's file picks FSR 3.1 by itself.</summary>
+    static bool Fsr4Card => Devices.Card is { Vendor: 0x1002 } k && System.Text.RegularExpressions.Regex.IsMatch(k.Name, @"RX 90\d\d");
+    static (string, string, string?)[] Upscaler()
+    {
+        var k = Devices.Card;
+        var rtx = k?.Name.Contains("RTX") == true;
+        return [.. A(("nearest", T("Off (hard pixels)", "Aus (harte Pixel)")), ("linear", T("Bilinear (soft)", "Bilinear (weich)")), ("bicubic", T("Bicubic (sharper)", "Bikubisch (schärfer)")), ("fsr", "AMD FSR 1")),
+            ("fsr3", Fsr4Card ? T("AMD FSR 4 (best quality)", "AMD FSR 4 (beste Qualität)") : T("AMD FSR 3.1 (best quality)", "AMD FSR 3.1 (beste Qualität)"), FsrFolder != "" ? null : T("AMD files missing (deps\\fidelityfx-2.4.0)", "AMD-Dateien fehlen (deps\\fidelityfx-2.4.0)")),
+            ("dlss", "NVIDIA DLSS", rtx ? T("in progress, your card fits", "in Arbeit, deine Karte passt") : T("needs a GeForce RTX", "braucht eine GeForce RTX"))];
+    }
+
+    public static readonly Dictionary<string, string> EnvironmentNames = new()
+    {
+        ["display"] = "PS3_FULLSCREEN", ["window"] = "PS3_WINDOW_SIZE", ["vsync"] = "PS3_VSYNC", ["scaling"] = "PS3_SCALE_FILTER", ["aniso"] = "PS3_ANISO",
+        ["sharpness"] = "LD_SHARPEN", ["vibrance"] = "LD_VIBRANCE", ["fps"] = "LD_PERF_OVERLAY", ["fps_content"] = "LD_PERF_OVERLAY_SHOW", ["fps_corner"] = "LD_PERF_OVERLAY_POS",
+        ["fps_interval"] = "LD_PERF_OVERLAY_MS", ["fps_limit"] = "PS3_FPS_LIMIT", ["shader"] = "LD_PSO_PRECOMPILE", ["priority"] = "PS3_PROCESS_PRIORITY", ["language"] = "PS3_SYS_LANG",
+        ["confirm"] = "PS3_ENTER_BUTTON", ["volume"] = "PS3_VOLUME", ["vibration"] = "PS3_PAD_RUMBLE", ["deadzone"] = "PS3_PAD_DEADZONE",
+    };
+
+    public static List<Option> Options = [];
+    /// <summary>Builds the list again; needed after the language changed.</summary>
+    public static void BuildOptions()
+    {
+        string g;
+        Options =
+        [
+            new() { Id = "display", Page = "Graphics", Group = g = T("Window", "Fenster"), Title = T("Display mode", "Anzeige"), Hint = T("F11 or Alt+Enter also switches in the game.", "F11 oder Alt+Enter wechselt auch im Spiel."), Default = "1",
+                Choices = _ => A(("1", T("Full screen (borderless)", "Vollbild (randlos)")), ("0", T("Window", "Fenster"))) },
+            new() { Id = "monitor", Page = "Graphics", Group = g, Title = "Monitor", Hint = T("The game opens on this monitor.", "Auf diesem Monitor öffnet sich das Spiel."), Default = "",
+                Choices = _ => [("", T("Primary", "Hauptmonitor"), null), .. Devices.Monitors.Select((m, i) => (m.Name, $"Monitor {i + 1}: {m.B} × {m.H}, {m.Hz} Hz", (string?)null))] },
+            new() { Id = "window", Page = "Graphics", Group = g, Title = T("Window size", "Fenstergröße"), Hint = T("Only used in window mode.", "Gilt nur für die Anzeige im Fenster."), Default = "1920x1080",
+                Choices = _ => A(new[] { "1280x720", "1600x900", "1920x1080", "2560x1440", "3200x1800", "3840x2160" }.Select(x => (x, x.Replace("x", " × "))).ToArray()) },
+            new() { Id = "vsync", Page = "Graphics", Group = g, Title = "VSync", Hint = T("On prevents tearing. Off reacts a little faster.", "An verhindert zerrissene Bilder. Aus reagiert etwas schneller."), Default = "1" },
+
+            new() { Id = "resolution", Page = "Graphics", Group = g = T("Upscaling", "Hochskalierung"), Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => !s.IsVolume2, Default = "100", Choices = Resolutions,
+                Hint = T("The size the game draws at. Original: 1280 × 720. For God of War 1 and 2.", "So groß zeichnet das Spiel das Bild. Original: 1280 × 720. Gilt für God of War 1 und 2.") },
+            new() { Id = "resolution2", Page = "Graphics", Group = g, Title = T("Internal resolution", "Interne Auflösung"), OnlyFor = s => s.IsVolume2, Default = "100", Choices = Resolutions,
+                Hint = T("The size the game draws at. Original: 1920 × 1080. For Chains of Olympus and Ghost of Sparta.", "So groß zeichnet das Spiel das Bild. Original: 1920 × 1080. Gilt für Chains of Olympus und Ghost of Sparta.") },
+            new() { Id = "scaling", Page = "Graphics", Group = g, Title = T("Upscaler", "Verfahren"), Hint = T("How the smaller picture is enlarged. FSR 4 and 3.1 use several frames and smooth edges as well.", "Wie das kleinere Bild auf den Monitor vergrößert wird. FSR 4 und 3.1 nutzen mehrere Bilder und glätten dabei auch die Kanten."), Default = "fsr", Choices = _ => Upscaler() },
+            new() { Id = "sharpness", Page = "Graphics", Group = g, Title = T("Sharpness", "Schärfe"), Hint = T("AMD's sharpening (RCAS). 0 % is off.", "AMDs Nachschärfung (RCAS). 0 % ist aus."), Default = "60", Max = 100 },
+            new() { Id = "smoothing", Page = "Graphics", Group = g, Title = T("Anti-aliasing", "Kantenglättung"), Hint = T("SMAA removes jagged edges.", "SMAA entfernt Treppchen an Kanten."), Default = "high",
+                Choices = _ => A(("0", T("Off", "Aus")), ("low", "SMAA " + T("low", "niedrig")), ("medium", "SMAA " + T("medium", "mittel")), ("high", "SMAA " + T("high", "hoch")), ("ultra", "SMAA ultra")) },
+
+            new() { Id = "vibrance", Page = "Graphics", Group = g = T("Image", "Bild"), Title = T("Vibrance", "Farbkraft"), Hint = T("0 % is the original. More gives stronger colours and contrast.", "0 % ist das Original. Mehr gibt kräftigere Farben und Kontrast."), Default = "0", Max = 100 },
+            new() { Id = "brightness", Page = "Graphics", Group = g, Title = T("Brightness", "Helligkeit"), Hint = T("50 % is the original.", "50 % ist das Original."), Default = "50", Max = 100 },
+            new() { Id = "contrast", Page = "Graphics", Group = g, Title = T("Contrast", "Kontrast"), Hint = T("50 % is the original.", "50 % ist das Original."), Default = "50", Max = 100 },
+            new() { Id = "gamma", Page = "Graphics", Group = g, Title = "Gamma", Hint = T("Lifts dark areas without washing out bright ones. 50 % is the original.", "Hellt dunkle Stellen auf, ohne Helles zu überstrahlen. 50 % ist das Original."), Default = "50", Max = 100 },
+            new() { Id = "fov", Page = "Graphics", Group = g, Title = T("Field of view (FOV)", "Sichtfeld (FOV)"), Hint = T("Shows more of the surroundings, Kratos gets smaller. Also in cutscenes drawn by the game itself.", "Zeigt mehr von der Umgebung, Kratos wird dadurch kleiner. Gilt auch in Zwischenszenen, die das Spiel selbst zeichnet."), Default = "100",
+                Choices = s => [.. A(("100", "Original"), ("110", "+10 %"), ("120", "+20 %"), ("130", "+30 %"))] },
+            new() { Id = "border", Page = "Graphics", Group = g, Title = T("Black border as in the original", "Schwarzer Rand wie im Original"), OnlyFor = s => !s.IsVolume2, Default = "0",
+                Hint = T("God of War 1 and 2 had a black border on the PS3. Off fills the whole screen.", "God of War 1 und 2 zeigten auf der PS3 ringsum einen schwarzen Rand. Aus füllt das ganze Bild.") },
+            new() { Id = "aniso", Page = "Graphics", Group = g, Title = T("Anisotropic filtering", "Anisotrope Filterung"), Hint = T("Keeps floors and walls sharp in the distance.", "Hält Böden und Wände auch in der Ferne scharf."), Default = "16",
+                Choices = _ => A(("0", T("Original", "Wie im Original")), ("2", "2x"), ("4", "4x"), ("8", "8x"), ("16", "16x")) },
+
+            new() { Id = "fps", Page = "Graphics", Group = g = T("FPS overlay", "FPS-Anzeige"), Title = T("Show in the game", "Im Spiel anzeigen"), Hint = T("A small overlay in a corner.", "Kleine Anzeige in einer Ecke."), Default = "0" },
+            new() { Id = "fps_content", Page = "Graphics", Group = g, Title = T("Content", "Inhalt"), Hint = "", Default = "fps", Choices = _ => A(("fps", T("FPS only", "Nur FPS")), ("basic", T("FPS, frame time, CPU, GPU", "FPS, Bildzeit, CPU, GPU")), ("full", T("Everything (debugging)", "Alles (zur Fehlersuche)"))) },
+            new() { Id = "fps_size", Page = "Graphics", Group = g, Title = T("Size", "Größe"), Hint = "", Default = "2", Choices = _ => A(("1", T("Small", "Klein")), ("2", T("Medium", "Mittel")), ("3", T("Large", "Groß")), ("4", T("Very large", "Sehr groß"))) },
+            new() { Id = "fps_corner", Page = "Graphics", Group = g, Title = T("Corner", "Ecke"), Hint = "", Default = "tr", Choices = _ => A(("tl", T("Top left", "Oben links")), ("tr", T("Top right", "Oben rechts")), ("bl", T("Bottom left", "Unten links")), ("br", T("Bottom right", "Unten rechts"))) },
+            new() { Id = "fps_interval", Page = "Graphics", Group = g, Title = T("Refresh", "Aktualisieren"), Hint = "", Default = "500", Choices = _ => A(("250", T("4 times a second", "4-mal pro Sekunde")), ("500", T("Twice a second", "2-mal pro Sekunde")), ("1000", T("Once a second", "1-mal pro Sekunde"))) },
+
+            new() { Id = "cheat_health", Page = "Cheats", Group = g = T("For all games", "Für alle Spiele"), Title = T("Invincible", "Unverwundbar"), Hint = T("Health refills at once after every hit. Pits stay deadly.", "Das Leben ist nach jedem Treffer sofort wieder voll. Abgründe bleiben tödlich."), Default = "0" },
+            new() { Id = "cheat_magic", Page = "Cheats", Group = g, Title = T("Infinite magic", "Unendlich Magie"), Hint = T("Works once Kratos has magic.", "Wirkt, sobald Kratos Magie besitzt."), Default = "0" },
+            new() { Id = "cheat_rage", Page = "Cheats", Group = g, Title = T("Rage always full", "Zorn immer voll"), Hint = T("Rage of the Gods and Rage of the Titans, once Kratos has them.", "Zorn der Götter und Zorn der Titanen, sobald Kratos sie besitzt."), OnlyFor = s => !s.IsVolume2, Default = "0" },
+            new() { Id = "cheat_orbs", Page = "Cheats", Group = g, Title = T("Many red orbs", "Viele rote Kugeln"), Hint = T("Always at least 30,000, enough for any upgrade. They stay in your save even after you turn the cheat off.", "Immer mindestens 30.000, genug für jede Verbesserung. Sie bleiben im Spielstand, auch wenn du den Cheat wieder ausschaltest."), Default = "0" },
+            new() { Id = "fps_limit", Page = "Performance", Group = g = T("Frame rate", "Bildrate"), Title = T("Frames per second", "Bilder pro Sekunde"), Hint = T("The original is 60. More makes motion smoother, the game speed stays the same. With VSync the monitor's rate is the most. If a spot gets stuck above 60 (button mashing, climbing), set 60 for it.", "Original sind 60. Mehr macht Bewegungen flüssiger, das Spieltempo bleibt gleich. Mit VSync zählt höchstens, was der Monitor schafft. Klemmt über 60 eine Stelle (schnelles Tastendrücken, Klettern), dort kurz auf 60 stellen."), Default = "0",
+                Choices = _ => A(("30", "30"), ("0", "60 (Original)"), ("90", "90"), ("120", "120"), ("144", "144"), ("165", "165"), ("240", "240")) },
+            new() { Id = "priority", Page = "Performance", Group = g, Title = T("Priority over other programs", "Vorrang vor anderen Programmen"), Hint = T("Helps when a lot runs in the background.", "Hilft, wenn im Hintergrund viel läuft."), Default = "1",
+                Choices = _ => A(("0", "Normal"), ("1", T("Slightly higher", "Etwas höher")), ("2", T("High", "Hoch"))) },
+            new() { Id = "card", Page = "Performance", Group = g = T("Graphics card", "Grafikkarte"), Title = T("Card", "Karte"), Hint = T("Automatic picks the fastest.", "Automatisch nimmt die stärkste."), Default = "",
+                Choices = _ => [("", T("Automatic", "Automatisch"), null), .. Devices.Cards.Select(k => (k.Name, $"{k.Name} ({k.MemoryMB / 1024.0:0.#} GB)", (string?)null))] },
+            new() { Id = "texture_cache", Page = "Performance", Group = g, Title = T("Texture memory", "Texturspeicher"), Hint = T("How much video memory textures may use.", "So viel Grafikspeicher dürfen Texturen belegen."), Default = "0",
+                Choices = _ => A(("0", T("Automatic", "Automatisch")), ("1024", "1 GB"), ("2048", "2 GB"), ("4096", "4 GB"), ("8192", "8 GB")) },
+            new() { Id = "shader", Page = "Performance", Group = "Shader", Title = T("Prepare shaders before the start", "Shader vor dem Start vorbereiten"), Hint = T("Prevents stutter while playing. The start takes a little longer.", "Verhindert Ruckler beim Spielen. Der Start dauert dann etwas länger."), Default = "1" },
+
+            new() { Id = "language", Page = "Game", Group = g = T("Language and sound", "Sprache und Ton"), Title = T("Game language", "Sprache im Spiel"), Hint = T("Text and voices, where the game has them.", "Text und Stimmen, soweit das Spiel sie enthält."), Default = "1",
+                Choices = s => [.. A(("1", "English"), ("4", "Deutsch"), ("2", "Français"), ("3", "Español"), ("5", "Italiano"), ("8", "Русский")), .. s.IsVolume2 ? A(("16", "Polski")) : []] },
+            new() { Id = "volume", Page = "Game", Group = g, Title = T("Volume", "Lautstärke"), Hint = "", Default = "100", Max = 100 },
+            new() { Id = "speakers", Page = "Game", Group = g, Title = T("Speakers", "Lautsprecher"), Hint = T("Automatic follows Windows.", "Automatisch richtet sich nach Windows."), Default = "auto",
+                Choices = _ => A(("auto", T("Automatic", "Automatisch")), ("2", "Stereo"), ("6", "5.1 Surround")) },
+            new() { Id = "background_audio", Page = "Game", Group = g, Title = T("Sound in the background", "Ton auch im Hintergrund"), Hint = T("Off mutes the game while another window is in front.", "Aus macht das Spiel stumm, solange ein anderes Fenster vorne ist."), Default = "1" },
+            new() { Id = "enemy_health", Page = "Game", Group = g = T("Display", "Anzeigen"), Title = T("Enemy health bar", "Lebensbalken der Gegner"), Hint = T("Shows the health of the enemy hit last, top centre.", "Zeigt oben in der Mitte das Leben des zuletzt getroffenen Gegners."), Default = "0" },
+            new() { Id = "movies", Page = "Game", Group = g = T("Flow", "Ablauf"), Title = T("Skip films", "Filme überspringen"), Hint = T("Works in all four games.", "Gilt für alle vier Spiele."), Default = "2",
+                Choices = _ => A(("0", T("Never", "Nie")), ("2", T("With START", "Mit START")), ("1", T("Always", "Immer"))) },
+            new() { Id = "confirm", Page = "Game", Group = g, Title = T("Confirm with", "Bestätigen mit"), Hint = T("In the console's own windows, such as saving.", "In den Fenstern der Konsole, zum Beispiel beim Speichern."), Default = "cross", Choices = _ => A(("cross", T("Cross ✕", "Kreuz ✕")), ("circle", T("Circle ○", "Kreis ○"))) },
+            new() { Id = "backup", Page = "Game", Group = T("Saves", "Spielstände"), Title = T("Back up before every start", "Vor jedem Start sichern"), Hint = T("Keeps the last 20 backups. Only when something changed.", "Behält die letzten 20 Sicherungen. Nur wenn sich etwas geändert hat."), Default = "1" },
+
+            new() { Id = "deadzone", Page = "Controls", Group = "Controller", Title = T("Stick dead zone", "Totzone der Sticks"), Hint = T("Raise it when Kratos walks by himself.", "Höher, wenn Kratos von allein läuft."), Default = "10", Max = 50 },
+            new() { Id = "vibration", Page = "Controls", Group = "Controller", Title = "Vibration", Hint = "", Default = "1" },
+
+            new() { Id = "interface", Page = "Launcher", Group = g = T("Look", "Aussehen"), Title = T("Launcher language", "Sprache des Launchers"), Hint = "", Default = "en", Choices = _ => A(("en", "English"), ("de", "Deutsch")) },
+            new() { Id = "size", Page = "Launcher", Group = g, Title = T("Interface size", "Größe der Oberfläche"), Hint = "", Default = "100", Choices = _ => A(new[] { 80, 90, 100, 110, 125, 150, 175, 200 }.Select(x => ($"{x}", $"{x} %")).ToArray()) },
+            new() { Id = "effects", Page = "Launcher", Group = g, Title = T("Embers in the background", "Glut im Hintergrund"), Hint = "", Default = "1" },
+            new() { Id = "on_start", Page = "Launcher", Group = g = T("Behaviour", "Verhalten"), Title = T("When a game starts", "Wenn ein Spiel startet"), Hint = T("The launcher comes back after the game.", "Nach dem Spiel kommt der Launcher von selbst zurück."), Default = "minimize",
+                Choices = _ => A(("minimize", T("Minimise the launcher", "Launcher verkleinern")), ("stay", T("Keep the launcher open", "Launcher offen lassen")), ("close", T("Close the launcher", "Launcher schließen"))) },
+            new() { Id = "updates", Page = "Launcher", Group = g, Title = T("Look for updates at the start", "Beim Start nach Updates suchen"), Hint = T("Asks GitHub for the latest version. Nothing about you or your PC is sent.", "Fragt GitHub nach der neuesten Version. Über dich oder deinen PC wird nichts gesendet."), Default = "1" },
+        ];
+    }
+
+    public static readonly (string Name, Dictionary<string, string> Values)[] Presets =
+    [
+        ("Original", new() { ["resolution"] = "100", ["resolution2"] = "100", ["scaling"] = "linear", ["smoothing"] = "0", ["aniso"] = "0", ["sharpness"] = "0", ["vibrance"] = "0" }),
+        ("Performance", new() { ["resolution"] = "100", ["resolution2"] = "100", ["scaling"] = "fsr3", ["smoothing"] = "high", ["aniso"] = "16", ["sharpness"] = "60" }),
+        ("Quality", new() { ["resolution"] = "200", ["resolution2"] = "200", ["scaling"] = "fsr3", ["smoothing"] = "high", ["aniso"] = "16", ["sharpness"] = "60" }),
+        ("4K", new() { ["resolution"] = "300", ["resolution2"] = "200", ["scaling"] = "fsr3", ["smoothing"] = "ultra", ["aniso"] = "16", ["sharpness"] = "40" }),
+    ];
+
+    // (name for the runtime, keys, controller button, English text, German text)
+    public static readonly (string Id, string Keys, string Pad, string En, string De)[] Keys =
+    [
+        ("ls_up", "W", "", "Move: forward", "Laufen: vor"), ("ls_left", "A", "", "Move: left", "Laufen: links"), ("ls_down", "S", "", "Move: back", "Laufen: zurück"), ("ls_right", "D", "", "Move: right", "Laufen: rechts"),
+        ("cross", "Space", "a", "Cross: jump", "Kreuz: springen"), ("square", "J,Mouse1", "x", "Square: light attack", "Quadrat: leichter Angriff"), ("triangle", "K,Mouse2", "y", "Triangle: heavy attack", "Dreieck: schwerer Angriff"),
+        ("circle", "L", "b", "Circle: grab", "Kreis: greifen"), ("l1", "LShift", "lb", "L1: block", "L1: blocken"), ("r1", "E", "rb", "R1: use", "R1: benutzen"), ("l2", "Q", "lt", "L2: magic", "L2: Magie"), ("r2", "R", "rt", "R2", "R2"),
+        ("l3", "F", "ls", "L3", "L3"), ("r3", "G", "rs", "R3", "R3"),
+        ("rs_up", "I", "", "Dodge: forward", "Ausweichen: vor"), ("rs_left", "U", "", "Dodge: left", "Ausweichen: links"), ("rs_down", "M", "", "Dodge: back", "Ausweichen: zurück"), ("rs_right", "O", "", "Dodge: right", "Ausweichen: rechts"),
+        ("up", "Up", "up", "D-pad: up", "Steuerkreuz: hoch"), ("down", "Down", "down", "D-pad: down", "Steuerkreuz: runter"), ("left", "Left", "left", "D-pad: left", "Steuerkreuz: links"), ("right", "Right", "right", "D-pad: right", "Steuerkreuz: rechts"),
+        ("start", "Enter", "start", "START: pause", "START: Pause"), ("select", "Tab", "back", "SELECT", "SELECT"),
+    ];
+    public static readonly string[] PadButtons = ["a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "back", "start", "guide", "up", "down", "left", "right", "none"];
+
+    public static string W(string id) => Values.TryGetValue(id, out var w) ? w : Options.First(o => o.Id == id).Default;
+    /// <summary>A setting that is not an option: folders, mods, play time.</summary>
+    public static void Set(string id, string value) { Values[id] = value; SaveSettings(); }
+
+    /// <summary>Puts a key on one of an action's two places. If it was assigned elsewhere, it is removed there.</summary>
+    public static void AssignKey(string id, int slot, string? key)
+    {
+        if (key != null) foreach (var t in Keys) Values["key." + t.Id] = string.Join(',', Values["key." + t.Id].Split(',').Where(x => x != key));
+        var b = Values["key." + id].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (slot < b.Count) b.RemoveAt(slot);
+        if (key != null) b.Insert(Math.Min(slot, b.Count), key);
+        Set("key." + id, string.Join(',', b));
+    }
+
+    public static void LoadSettings()
+    {
+        var old = new Dictionary<string, string>();
+        try
+        {
+            foreach (var p in JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement.EnumerateObject())
+                if (p.Value.ValueKind == JsonValueKind.String) old[p.Name] = p.Value.GetString()!;
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }   // no file yet, or a damaged one: defaults
+        if (old.GetValueOrDefault("smoothing") == "1") old["smoothing"] = "high";   // from version 0.1
+        Values = old.TryGetValue("interface", out var ob) ? new() { ["interface"] = ob } : [];
+        BuildOptions();
+        foreach (var o in Options) Values[o.Id] = old.TryGetValue(o.Id, out var w) && o.Valid(w) ? w : o.Default;
+        Values["game"] = Games.Any(s => s.Id == old.GetValueOrDefault("game")) ? old["game"] : Games[0].Id;
+        foreach (var t in Keys)
+        {
+            Values["key." + t.Id] = old.GetValueOrDefault("key." + t.Id, t.Keys);
+            if (t.Pad != "") Values["pad." + t.Id] = old.TryGetValue("pad." + t.Id, out var p) && PadButtons.Contains(p) ? p : t.Pad;
+        }
+        foreach (var k in new[] { "setup.1", "setup.2" }) Values[k] = old.GetValueOrDefault(k, "");
+        foreach (var s in Games)
+        {
+            Values["mods." + s.Id] = old.GetValueOrDefault("mods." + s.Id, "");
+            Values["time." + s.Id] = long.TryParse(old.GetValueOrDefault("time." + s.Id), out var z) && z >= 0 ? $"{z}" : "0";
+        }
+    }
+
+    public static void SaveSettings()
+    {
+        var fresh = SettingsFile + ".new";
+        File.WriteAllText(fresh, JsonSerializer.Serialize(Values, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        File.Move(fresh, SettingsFile, true);
+    }
+
+    // ---- Games ---------------------------------------------------------------------------------------------------
+    /// <summary>Empty if the game can be started, otherwise the reason.</summary>
+    public static string Obstacle(Game s) =>
+        !File.Exists(s.Program) ? T("Not set up yet", "Noch nicht eingerichtet") :
+        !File.Exists(Path.Combine(Root, "work", "elf", s.Elf)) ? T("Program file missing", "Programmdatei fehlt") :
+        !Directory.Exists(Path.Combine(Root, "work", "disc", s.Disc, "PS3_GAME")) ? T("Game data missing", "Spieldaten fehlen") : "";
+
+    /// <summary>True if the game was built from older files than the ones here, as after an update.</summary>
+    public static bool Outdated(Game s)
+    {
+        var built = Path.Combine(Root, "build", s.Id, "built");
+        return File.Exists(s.Program) && File.Exists(built) && new[] { "games/common", "patches", "cmake" }.Select(x => Path.Combine(Root, x)).Where(Directory.Exists).SelectMany(Directory.GetFiles)
+            .Concat(new[] { "games/CMakeLists.txt", "games/patch_code.py", "translate-game.py" }.Select(x => Path.Combine(Root, x))).Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(built));
+    }
+
+    /// <summary>Runs setup.py, which reports line by line. Null if there is no Python (a release brings its own).</summary>
+    public static Process? Setup(Action<string> line)
+    {
+        var python = new[] { Path.Combine(Root, "deps", "python", "python.exe") }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .SelectMany(d => new[] { "python.exe", "py.exe" }.Select(n => Path.Combine(d.Trim('"'), n)))).FirstOrDefault(f => File.Exists(f) && NewEnough(f));
+        static bool NewEnough(string f)   // asks, because Windows has a python.exe that only points to the Store
+        {
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo(f, "-c \"import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)\"") { CreateNoWindow = true, UseShellExecute = false })!;
+                return p.WaitForExit(10000) && p.ExitCode == 0;
+            }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+        }
+        if (python == null) return null;
+        var i = new ProcessStartInfo(python) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = Root };
+        foreach (var a in new[] { "-u", Path.Combine(Root, "setup.py") }) i.ArgumentList.Add(a);
+        if (!English) i.ArgumentList.Add("--german");
+        foreach (var k in new[] { "setup.1", "setup.2" }) if (Values[k] != "") i.ArgumentList.Add(Values[k]);
+        var p = new Process { StartInfo = i, EnableRaisingEvents = true };
+        p.OutputDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) line(e.Data); };
+        p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+        return p;
+    }
+
+    /// <summary>Frames per second the game aims for. With VSync never more than the monitor shows.</summary>
+    public static int Framerate()
+    {
+        var target = W("fps_limit") == "0" ? 60 : int.Parse(W("fps_limit"));
+        var m = Devices.Monitors.FirstOrDefault(x => x.Name == W("monitor")) ?? Devices.Monitors.FirstOrDefault(x => x.Primary);
+        return W("vsync") == "1" && m != null && target > 60 ? Math.Min(target, Math.Max(60, (int)Math.Round((double)m.Hz))) : target;
+    }
+
+    public static Dictionary<string, string> GameEnvironment(Game s)
+    {
+        var e = Data.GetProperty("environment").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+        foreach (var (id, name) in EnvironmentNames) e[name] = W(id);
+        if (!Options.First(o => o.Id == "language").Choices!(s).Any(a => a.Value == W("language"))) e["PS3_SYS_LANG"] = "1";   // Polish exists in the second collection only
+        var factor = Math.Max(1, (int)Math.Round(Output().H / 1080.0));   // twice as large on 4K, so that it stays readable
+        e["PS3_RENDER_SCALE"] = W(s.IsVolume2 ? "resolution2" : "resolution");
+        if (W("scaling") == "fsr3")
+        {
+            e["PS3_SCALE_FILTER"] = "fsr";   // menus and movies, or when FSR 4 / 3.1 cannot start
+            if (FsrFolder != "" && s.Height * int.Parse(e["PS3_RENDER_SCALE"]) / 100 <= Output().H)
+            {
+                e["FSR3_SCALE"] = "1";
+                e["FSR3_DIR"] = FsrFolder;
+                e["FSR3_CAM_REG"] = s.IsVolume2 ? "0" : "256";   // where the camera is in the vertex programs
+            }
+        }
+        e["GOW_PICTURE"] = $"{W("brightness")},{W("contrast")},{W("gamma")}";
+        e["GOW_BORDER"] = W("border");
+        e["GOW_FOV"] = W("fov");
+        e["AUDIO_MUTE_UNFOCUSED"] = W("background_audio") == "1" ? "0" : "1";
+        e["GOW_ENEMY_HEALTH"] = W("enemy_health") != "1" ? "0" : s.IsVolume2 ? "1" : "2";   // 2: next to the long blade of games 1 and 2
+        e["GOW_CHEATS"] = string.Concat(new[] { ("h", "cheat_health"), ("m", "cheat_magic"), ("r", "cheat_rage"), ("o", "cheat_orbs") }.Where(c => W(c.Item2) == "1").Select(c => c.Item1));
+        e["RSX_W"] = $"{s.Width}"; e["RSX_H"] = $"{s.Height}";
+        e["LD_SMAA"] = W("smoothing") == "0" ? "0" : "1";
+        if (W("smoothing") != "0") e["LD_SMAA_PRESET"] = W("smoothing");
+        e["LD_PERF_OVERLAY_SIZE"] = $"{Math.Min(8, int.Parse(W("fps_size")) * factor)}";
+        var fps = Framerate();
+        e["PS3_FPS_LIMIT"] = fps < 60 ? $"{fps}" : "0";
+        if (fps > 60) e["PS3_VBLANK_HZ"] = $"{fps}";   // the screen's rate; the games compute correctly with it (games/common/framerate.c)
+        e["LD_PERF_OVERLAY_FPS"] = $"{fps}";
+        if (W("monitor") != "") e["PS3_MONITOR"] = W("monitor");
+        if (W("card") != "") e["LD_GPU_NAME"] = W("card");
+        if (W("texture_cache") != "0") e["LD_TEX_CACHE_MB"] = W("texture_cache");
+        if (W("speakers") != "auto") e["AUDIO_SURROUND"] = W("speakers") == "6" ? "1" : "0";
+        e["PS3_SKIP_MOVIES"] = W("movies");
+        e["PS3_KEYMAP"] = string.Join(';', Keys.Where(t => W2("key." + t.Id) != "").Select(t => $"{t.Id}={W2("key." + t.Id)}"));
+        e["PS3_PADMAP"] = string.Join(';', Keys.Where(t => t.Pad != "").Select(t => $"{t.Id}={W2("pad." + t.Id)}"));
+        var mods = ActiveMods(s).Select(m => Path.Combine(s.ModFolder, m)).ToList();
+        if (mods.Count > 0) e["PS3_MODS"] = string.Join(';', mods);
+        var tex = mods.Select(m => Path.Combine(m, "textures")).Where(Directory.Exists).Take(4).ToList();
+        if (tex.Count > 0) e["LD_TEX_PACK"] = string.Join('|', tex);
+        e["PS3_VFS_ROOT"] = Path.Combine(Root, "work", "disc", s.Disc);
+        e["PS3_HDD0_ROOT"] = Path.Combine(s.Folder, "hdd0");
+        e["PS3_HDD1_ROOT"] = Path.Combine(s.Folder, "hdd1");
+        e["PS3_TITLE"] = s.Name;
+        e["PS3_WINDOW_ICON"] = Path.Combine(Root, "launcher", "icon.ico");
+        e["PS3_SHOT_DIR"] = ScreenshotsFolder;
+        e["LD_CAPTURE_KEY"] = "0";
+        e["LD_INGAME_MENU"] = "0";   // the in-game menu is still Ascension's
+        foreach (var (k, w) in Extra) e[k] = w;
+        return e;
+    }
+    /// <summary>Extra switches from the command line (--start).</summary>
+    public static readonly Dictionary<string, string> Extra = [];
+    static string W2(string k) => Values.GetValueOrDefault(k, "");
+
+    public static string Timestamp() => DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
+
+    public static Process StartGame(Game s)
+    {
+        foreach (var o in new[] { "hdd0", "hdd1" }) Directory.CreateDirectory(Path.Combine(s.Folder, o));
+        Directory.CreateDirectory(ScreenshotsFolder);
+        var done = Path.Combine(Root, "work", "run", s.Id, "scratch", "rsx_shader_cache_v2");   // on the first start take over the shaders of the test runs
+        if (!Directory.Exists(s.ShaderFolder) && Directory.Exists(done)) CopyFolder(done, s.ShaderFolder);
+        if (W("backup") == "1") BackUp(s);
+        var log = Path.Combine(s.LogFolder, Timestamp());
+        Directory.CreateDirectory(log);
+        foreach (var old in Directory.GetDirectories(s.LogFolder).Order().SkipLast(20)) Directory.Delete(old, true);
+        var environment = GameEnvironment(s);
+        File.WriteAllText(Path.Combine(log, "info.log"), $"{s.Name}, {s.Disc}, started {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n{SystemText()}\r\nBuilt: {File.GetLastWriteTime(s.Program):yyyy-MM-dd HH:mm}{(Outdated(s) ? ", older than the sources" : "")}\r\nMods: {string.Join(", ", ActiveMods(s))}\r\n\r\n{string.Join("\r\n", environment.OrderBy(e => e.Key).Select(e => $"{e.Key}={e.Value}"))}\r\n\r\n");
+        return Devices.StartGame(s.Program, Path.Combine(Root, "work", "elf", s.Elf), s.Folder, environment, Path.Combine(log, "out.log"), Path.Combine(log, "err.log"));
+    }
+
+    public static void CopyFolder(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var o in Directory.GetDirectories(from, "*", SearchOption.AllDirectories)) Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, o)));
+        foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) File.Copy(f, Path.Combine(to, Path.GetRelativePath(from, f)), true);
+    }
+
+    // ---- Saves ---------------------------------------------------------------------------------------------------
+    public static int Saves(Game s) => Directory.Exists(s.SaveFolder) ? Directory.GetDirectories(s.SaveFolder).Length : 0;
+    static string Fingerprint(Game s) => string.Join('\n', Directory.GetFiles(s.SaveFolder, "*", SearchOption.AllDirectories).Order().Select(f => { var i = new FileInfo(f); return $"{Path.GetRelativePath(s.SaveFolder, f)}|{i.Length}|{i.LastWriteTimeUtc.Ticks}"; }));
+    public static string[] Backups(Game s) => Directory.Exists(s.BackupFolder) ? Directory.GetFiles(s.BackupFolder, "*.zip").OrderDescending().ToArray() : [];
+
+    /// <summary>Makes a backup. Null if there is nothing to back up or nothing has changed.</summary>
+    public static string? BackUp(Game s, bool always = false)
+    {
+        if (Saves(s) == 0) return null;
+        Directory.CreateDirectory(s.BackupFolder);
+        var flag = Path.Combine(s.BackupFolder, "last_state.txt");
+        var now = Fingerprint(s);
+        if (!always && File.Exists(flag) && File.ReadAllText(flag) == now && Backups(s).Length > 0) return null;
+        var target = Path.Combine(s.BackupFolder, Timestamp() + ".zip");
+        if (File.Exists(target)) return target;
+        ZipFile.CreateFromDirectory(s.SaveFolder, target + ".new");
+        File.Move(target + ".new", target);
+        File.WriteAllText(flag, now);
+        foreach (var old in Backups(s).Skip(20)) File.Delete(old);
+        return target;
+    }
+
+    /// <summary>Restores a backup. The current state is backed up first.</summary>
+    public static void RestoreBackup(Game s, string zip)
+    {
+        var fresh = s.SaveFolder + ".new";
+        if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+        ZipFile.ExtractToDirectory(zip, fresh);   // unpack first: a broken file leaves the old state untouched
+        BackUp(s, true);
+        if (Directory.Exists(s.SaveFolder)) Directory.Delete(s.SaveFolder, true);
+        Directory.Move(fresh, s.SaveFolder);
+    }
+
+    // ---- Logs ----------------------------------------------------------------------------------------------------
+    public static string? LatestLog(Game s) => Directory.Exists(s.LogFolder) ? Directory.GetDirectories(s.LogFolder).Order().LastOrDefault() : null;
+
+    /// <summary>Removes the Windows user name from texts that are passed on.</summary>
+    /// <summary>How a game ended, in words: also written to its log.</summary>
+    public static string Ending(Game s, int code, long seconds)
+    {
+        var text = code is 0 or -1 ? "ended normally" : unchecked((uint)code) switch
+        {
+            0xC0000005 => "crashed (access violation)", 0xC0000409 => "crashed (stack or assertion)", 0xC00000FD => "crashed (stack overflow)", 0xC0000017 => "out of memory",
+            0xC0000135 => "a DLL is missing", 0xC000001D => "the processor lacks an instruction", 0x887A0005 => "the graphics card was reset", _ => "ended unexpectedly"
+        };
+        if (LatestLog(s) is { } log) File.AppendAllText(Path.Combine(log, "info.log"), $"After {seconds / 60} min {seconds % 60} s: {text}, code 0x{code:X8}\r\n");
+        return text;
+    }
+
+    public static string Anonymise(string t) => Regex.Replace(Regex.Replace(t, @"(?i)([\\/]Users[\\/])[^\\/\r\n""';|]+", "$1***"),
+        $@"(?i)\b({Regex.Escape(Environment.UserName)}|{Regex.Escape(Environment.MachineName)})\b", "***");
+
+    public static string SystemText() => string.Join("\r\n",
+        $"God of War Collection {Version}", $"Windows {Environment.OSVersion.Version}, {Environment.ProcessorCount} Threads, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >> 30} GB RAM",
+        "Processor: " + (Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", "?") as string)?.Trim(),
+        string.Join("\r\n", Devices.Cards.Select(k => $"Graphics card: {k.Name}, {k.MemoryMB} MB, driver {k.Driver}")),
+        string.Join("\r\n", Devices.Monitors.Select(m => $"Monitor: {m.B}x{m.H}, {m.Hz} Hz{(m.Primary ? ", primary" : "")}")));
+
+    public static void ExportLogs(string target)
+    {
+        if (File.Exists(target)) File.Delete(target);
+        using var z = ZipFile.Open(target, ZipArchiveMode.Create);
+        void Add(string name, string text) { using var w = new StreamWriter(z.CreateEntry(name).Open(), new UTF8Encoding(false)); w.Write(Anonymise(text)); }
+        Add("system.txt", SystemText());
+        Add("settings.json", JsonSerializer.Serialize(Values.Where(v => !v.Key.StartsWith("setup.")).ToDictionary(), new JsonSerializerOptions { WriteIndented = true }));
+        foreach (var s in Games)
+            if (Directory.Exists(s.LogFolder))
+                foreach (var d in Directory.GetDirectories(s.LogFolder).OrderDescending().Take(3))
+                    foreach (var f in Directory.GetFiles(d, "*.log")) Add($"{s.Id}/{Path.GetFileName(d)}/{Path.GetFileName(f)}", Short(Read(f)));
+        foreach (var f in new[] { Path.Combine(Root, "work", "setup.log"), Path.Combine(SavesFolder, "launcher-error.log") }) if (File.Exists(f)) Add(Path.GetFileName(f), Short(Read(f)));
+        static string Short(string x) => x.Length < 6_000_000 ? x : x[..1_000_000] + "\n\n[...]\n\n" + x[^4_000_000..];   // start and end matter most; GitHub takes 25 MB
+    }
+    public static string Read(string f)
+    {
+        using var r = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
+        return r.ReadToEnd();
+    }
+
+    // ---- Mods ----------------------------------------------------------------------------------------------------
+    // mods/<game>/<name>/ : files as in the game's USRDIR, plus "textures" with replaced textures (<16 hex digits>.png or .dds).
+    public static string[] AllMods(Game s) => Directory.Exists(s.ModFolder) ? Directory.GetDirectories(s.ModFolder).Select(x => Path.GetFileName(x)!).Where(x => !x.StartsWith('.')).Order().ToArray() : [];
+    public static List<string> ActiveMods(Game s) => W2("mods." + s.Id).Split('|', StringSplitOptions.RemoveEmptyEntries).Intersect(AllMods(s)).ToList();
+    public static void SetMods(Game s, IEnumerable<string> m) => Set("mods." + s.Id, string.Join('|', m));
+
+    /// <summary>Unpacks a mod. Returns its name.</summary>
+    public static string InstallMod(Game s, string zip)
+    {
+        var name = Regex.Replace(Path.GetFileNameWithoutExtension(zip), @"[^\w\- .()\[\]]", "_").Trim(' ', '.');
+        if (name == "") name = "Mod";
+        var target = Path.Combine(s.ModFolder, name);
+        if (Directory.Exists(target)) throw new IOException(T($"The mod “{name}” already exists.", $"Die Mod „{name}“ gibt es schon."));
+        var tmp = Path.Combine(s.ModFolder, ".new");
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            ZipFile.ExtractToDirectory(zip, tmp);   // checks by itself that no file ends up outside
+            var root = Directory.GetDirectories(tmp, "USRDIR", SearchOption.AllDirectories).FirstOrDefault() ?? tmp;
+            // A single wrapping folder ("MyMod/…") is dropped, unless it is a folder of the game itself.
+            while (Directory.GetFiles(root).Length == 0 && Directory.GetDirectories(root) is [var single] && Path.GetFileName(single).ToLowerInvariant() is not "textures"
+                   && !Directory.Exists(Path.Combine(Root, "work", "disc", s.Disc, "PS3_GAME", "USRDIR", Path.GetFileName(single)))) root = single;
+            if (!Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any()) throw new IOException(T("The file contains no mod.", "Die Datei enthält keine Mod."));
+            Directory.Move(root, target);
+        }
+        finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); }
+        SetMods(s, ActiveMods(s).Append(name));
+        return name;
+    }
+
+    // ---- Trophies ------------------------------------------------------------------------------------------------
+    public record Trophy(int Id, char Kind, bool Secret, string Name, string Text, byte[]? Picture, DateTime? When);
+    public static List<Trophy> Trophies(Game s)
+    {
+        var trp = Path.Combine(Root, "work", "disc", s.Disc, "PS3_GAME", "TROPDIR", s.Trophies, "TROPHY.TRP");
+        if (!File.Exists(trp)) return [];
+        var b = File.ReadAllBytes(trp);
+        if (b.Length < 64 || BinaryPrimitives.ReadUInt32BigEndian(b) != 0xDCA24D00) return [];
+        var parts = new Dictionary<string, (int, int)>(StringComparer.OrdinalIgnoreCase);
+        var n = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16));
+        for (var i = 0; i < n && 64 + (i + 1) * 64 <= b.Length; i++)
+        {
+            var e = b.AsSpan(64 + i * 64, 64);
+            var ab = BinaryPrimitives.ReadInt64BigEndian(e[32..]); var len = BinaryPrimitives.ReadInt64BigEndian(e[40..]);
+            if (ab >= 0 && len >= 0 && ab + len <= b.Length) parts[Encoding.ASCII.GetString(e[..32]).TrimEnd('\0')] = ((int)ab, (int)len);
+        }
+        byte[]? Part(string name) => parts.TryGetValue(name, out var t) ? b.AsSpan(t.Item1, t.Item2).ToArray() : null;
+        var sfm = Part(English ? "TROP.SFM" : "TROP_04.SFM") ?? Part("TROP.SFM");
+        if (sfm == null) return [];
+        var reached = new Dictionary<int, DateTime>();
+        var json = Path.Combine(s.Folder, "gamedata", "trophies", s.Trophies + ".json");
+        if (File.Exists(json))
+            foreach (Match m in Regex.Matches(Read(json), @"""id""\s*:\s*(\d+)[^}]*?""timestamp""\s*:\s*(\d+)"))
+                reached[int.Parse(m.Groups[1].Value)] = DateTimeOffset.FromUnixTimeSeconds(Math.Min(long.Parse(m.Groups[2].Value), 253402300799)).LocalDateTime;
+        return XDocument.Parse(Encoding.UTF8.GetString(sfm).TrimEnd('\0')).Descendants("trophy").Select(t =>
+        {
+            var id = (int)t.Attribute("id")!;
+            return new Trophy(id, ((string?)t.Attribute("ttype") ?? "B")[0], (string?)t.Attribute("hidden") == "yes", (string?)t.Element("name") ?? "", (string?)t.Element("detail") ?? "", Part($"TROP{id:000}.PNG"), reached.TryGetValue(id, out var w) ? w : null);
+        }).ToList();
+    }
+}

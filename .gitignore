@@ -1,0 +1,32 @@
+# Taken from the games or made from them: never commit or pass on
+/work/
+*.self
+*.SELF
+*.elf
+*.ELF
+*.BIN
+*.psarc
+*.PSARC
+*.iso
+/games/*/src/
+/games/*/spu/
+/screenshots/
+
+# Code and tools of others, downloaded by setup.py
+/deps/
+/external/
+/reference/
+
+# Keys and local settings
+keys.txt
+.env
+
+# Build output
+build/
+__pycache__/
+/God of War Collection.exe
+
+# Your settings, saves and mods
+/launcher/settings.*
+/saves/
+/mods/

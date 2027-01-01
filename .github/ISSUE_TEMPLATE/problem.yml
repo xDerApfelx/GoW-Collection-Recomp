@@ -1,0 +1,71 @@
+name: Problem
+description: Something does not work as it should
+title: "[Problem] "
+labels: [bug, new]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping! The more we know, the sooner it can be fixed. English or German, both are fine.
+        Please do not upload game files, decrypted programs or keys.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: God of War, God of War II, Chains of Olympus, Ghost of Sparta, or the launcher
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Crash or freeze
+        - Graphics
+        - Performance
+        - Sound
+        - Controls
+        - Saves
+        - Setup and decryption
+        - Launcher
+        - Updates
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: How can we see it too?
+      description: The place in the game and the steps. Does it happen every time?
+      placeholder: |
+        1. New game, Aegean Sea
+        2. Open the first door
+        3. The picture turns black, every time
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the launcher
+      description: Drag the ZIP file in here. "Support, Report a problem" puts it on your desktop. It holds logs, settings and PC details, not your Windows name. Everybody can see it here.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Pictures and videos
+      description: Drag them in here. F12 takes a screenshot in the game. A short video says more than many words.
+  - type: textarea
+    id: system
+    attributes:
+      label: Your PC
+      description: The launcher fills this in. Otherwise please write down Windows version, processor, RAM, graphics card with driver version, and monitor.
+    validations:
+      required: true

@@ -1,0 +1,122 @@
+# God of War Collection for PC
+
+An unofficial Windows port of the two European PS3 collections, built on your own PC from your own copy of the games.
+One launcher for all four:
+
+| Game | Disc |
+|---|---|
+| God of War | God of War Collection, BCES00791 |
+| God of War II | God of War Collection, BCES00791 |
+| Chains of Olympus | God of War Collection: Volume II, BCES01277 |
+| Ghost of Sparta | God of War Collection: Volume II, BCES01277 |
+
+It is not an emulator. The PS3 program is translated to C++ once and compiled into a normal Windows program.
+
+**This project contains no game files, no decrypted programs and no code made from them.** You need your own games.
+
+[Deutsche Kurzfassung](README.de.md)
+
+## State
+
+Early version. All four games start, show picture and sound, and have been tested up to their first fights. Nobody has
+played one to the end yet, so expect bugs. Please [report them](../../issues/new/choose).
+
+## Features
+
+- Any resolution up to 4K and beyond, FSR 1, 3.1 and 4, SMAA, sharpening, anisotropic filtering
+- Up to 240 frames per second at the right game speed, field of view, brightness, contrast, gamma
+- Xbox, PlayStation and other controllers, or keyboard and mouse, all keys can be changed
+- Skippable movies, enemy health bar, cheats, trophies, save backups, mods
+- Launcher in English and German; the games in the languages of their disc
+
+## What you need
+
+- Windows 10 or 11 (64 bit) and a graphics card with DirectX 12. FSR 4 needs a Radeon RX 9000.
+- One or both **European** discs in their original version 01.00. US discs, Asian discs and the PSN versions do not work.
+- About 4 GB of free space, plus the size of the ISO if you use one (up to 22 GB), and an internet connection for the setup
+
+Nothing else. No emulator, no Python, no compiler: the launcher brings or downloads what it needs into its own folder.
+
+## Which copies work
+
+| You have | Works? | What to do |
+|---|---|---|
+| Extracted disc folder (contains `PS3_GAME`) | Yes | Choose the folder. It stays where it is and is only read. |
+| Jailbreak folder (also contains `PS3_GAME`) | Yes | The same. Program files changed by someone else are refused. |
+| Decrypted ISO (`.dec.iso`, or an `.iso` that is already decrypted) | Yes | Choose the file. It is unpacked once; afterwards you may delete the ISO. |
+| Encrypted ISO (for example a Redump image) | Not directly | Decrypt it first with its disc key. The setup recognises it and tells you. |
+| The disc itself | Not directly | Make a folder with [PS3 Disc Dumper](https://github.com/13xforever/ps3-disc-dumper) and a compatible Blu-ray drive. |
+| PSN download (`.pkg`), US or Asian disc | No | These contain different programs. |
+
+Two kinds of encryption are often mixed up. A "decrypted" folder or ISO only has the *disc* encryption removed. The
+four programs on it (`GOW1.self`, `GOW2.self`, `coo.ppu.self`, `gos.ppu.self`) are still encrypted. The setup takes
+care of that by itself.
+
+## Setup
+
+1. Download the ZIP from [Releases](../../releases/latest) and unpack it to a folder of its own with a short path, for example `C:\Games\GoW`.
+2. Start `God of War Collection.exe`, pick a game and click **SET UP**. Windows may warn about an unknown program: **More info**, **Run anyway**.
+3. Choose the folder or ISO of each collection you have. One is enough.
+4. Click **Start setup**. The first time it downloads about 0.4 GB of free tools, then it builds every game in a few minutes.
+5. Play. If the setup stops, starting it again continues where it was.
+
+Everything stays in this folder. All saves are in `saves`, mods go to `mods`, screenshots to `screenshots`.
+
+## Updates
+
+The launcher asks GitHub for a new version at every start. It shows what is new and installs it with one click, after
+checking the download. Settings, saves, mods and your built games stay. If an update changes the games themselves, the
+Setup page says so and builds them again. You can turn the check off on the Launcher page.
+
+## Privacy
+
+The launcher sends no usage data. It only asks GitHub for updates.
+
+## Help and feedback
+
+Found a bug, have a wish, or want to tell us how it runs? The **Support** page in the launcher opens the right form on
+GitHub with your PC details filled in. For a problem it also puts a ZIP with the logs on your desktop: drag it into the
+form, together with screenshots or a video. Nothing is sent until you submit it. We can only test on an AMD card, so
+reports from NVIDIA and Intel are especially welcome.
+
+## Problems
+
+| Message | Meaning |
+|---|---|
+| Only the European discs BCES00791 and BCES01277 work | The copy is a different edition. |
+| Still encrypted, decrypt the ISO first | The disc encryption is still there, see the table above. |
+| A changed program or a different version | The program file was patched, as in some jailbreak copies, or is not version 01.00. |
+| A step failed | Report it with the ZIP from the Support page. It holds `work/setup.log`. |
+| The picture stutters | Normal at first while shaders are prepared. It gets smooth afterwards. |
+
+## For developers
+
+| Path | Content |
+|---|---|
+| `setup.py` | everything from your copy to the finished game; needs Python 3.12, which a release brings along |
+| `games/` | build project, hooks (`common/`) and `patch_code.py`, which puts them into the translated code |
+| `patches/ps3kit.patch` | our changes to the PS3 runtime |
+| `launcher/` | launcher in C# (WPF); `games.json` lists the games |
+| `tests/` | tests for the setup |
+| `work/`, `deps/`, `external/`, `games/*/src`, `games/*/spu` | made on your PC, never committed |
+
+```powershell
+python setup.py "D:\God of War Collection" "D:\Volume II.dec.iso"   # what the launcher does
+python setup.py --help                          # all options, such as --games gow1
+.\build-game.ps1 gow1                           # build one game again
+.\build-launcher.ps1                            # needs the .NET 9 SDK
+.\build-runtime.ps1                             # build the runtime and run its tests
+python -m unittest discover tests               # tests of the setup
+& ".\God of War Collection.exe" --test out.txt  # tests of the launcher
+```
+
+Visual Studio is not needed. Never add game files, decrypted programs or generated code to a pull request.
+
+## Credits and licence
+
+Our own code is under the [MIT licence](LICENSE). This project stands on the work of others, above all
+[GoW-Ascension-Recomp](https://github.com/bc160201983/GoW-Ascension-Recomp) by BilalReloaded and
+[ps3recomp](https://github.com/sp00nznet/ps3recomp) by sp00nznet. Everyone is listed in [CREDITS.md](CREDITS.md).
+
+God of War is a trademark of Sony Interactive Entertainment. This is a private fan project, not connected with or
+approved by Sony.
