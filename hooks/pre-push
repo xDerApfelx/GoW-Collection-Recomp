@@ -2,6 +2,6 @@
 # Stops a push before anything leaves this PC. Switch on once with: git config core.hooksPath hooks
 case "$(git config user.email)" in *@users.noreply.github.com) ;; *) echo "Your commits would show your real e-mail address. Use the noreply address of GitHub."; exit 1;; esac
 while read -r local sha remote old; do
-  case "$remote" in refs/heads/main|refs/tags/v*) ;; *) echo "Only main and version tags are published, not $remote."; exit 1;; esac
+  case "$remote" in refs/heads/main|refs/heads/next|refs/tags/v*) ;; *) echo "Only main, next and version tags are published, not $remote."; exit 1;; esac
   case "$sha" in *[!0]*) python check.py "$sha" || exit 1;; esac
 done
