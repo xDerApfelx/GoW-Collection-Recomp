@@ -12,6 +12,7 @@ static class Program
         try
         {
             if (a is ["--test", var target]) { File.WriteAllText(target, SelfTest.All(out var good)); return good ? 0 : 1; }
+            if (a is ["--echo"]) { Console.Out.WriteLine("to stdout"); Console.Error.WriteLine("to stderr"); return 0; }   // for --test
             if (a is ["--start", var id, .. var more])   // Direct start, for a shortcut for example: --start gow1 [setting=value ...], for this start only
             {
                 Core.LoadSettings();

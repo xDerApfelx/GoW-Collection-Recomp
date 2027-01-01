@@ -79,21 +79,20 @@ static unsafe partial class Devices
     // ---- Starting a program --------------------------------------------------------------------------------------
     // Output straight into files instead of through the launcher: the game keeps running when the launcher closes.
     [StructLayout(LayoutKind.Sequential)]
-    struct StartInfo { public int cb; public nint r, desk, title; public int x, y, bx, by, zx, zy, fill, flags; public short show, cbR; public nint stdin, stdout, stderr; }
+    struct StartInfo { public int cb; public nint r, desk, title; public int x, y, bx, by, zx, zy, fill, flags; public short show, cbR; public nint r2, stdin, stdout, stderr; }
     [StructLayout(LayoutKind.Sequential)] struct ProcessInformation { public nint ProcessHandle, ThreadHandle; public int Pid, Tid; }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateProcessW(string app, StringBuilder line, nint pa, nint ta, bool inherit, uint flags, char[] env, string folder, ref StartInfo s, out ProcessInformation p);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(nint h);
 
-    public static Process StartGame(string exe, string argument, string folder, Dictionary<string, string> environment, string stdout, string stderr)
+    public static Process StartGame(string exe, string argument, string folder, Dictionary<string, string> environment, string log)
     {
         var all = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables()) all[(string)e.Key] = (string?)e.Value ?? "";
         foreach (var (k, v) in environment) all[k] = v;
         var block = (string.Concat(all.Select(e => $"{e.Key}={e.Value}\0")) + "\0").ToCharArray();
-        using var o = new FileStream(stdout, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete | FileShare.Inheritable);
-        using var f = new FileStream(stderr, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete | FileShare.Inheritable);
-        var s = new StartInfo { cb = Marshal.SizeOf<StartInfo>(), flags = 0x100, stdout = o.SafeFileHandle.DangerousGetHandle(), stderr = f.SafeFileHandle.DangerousGetHandle() };
+        using var f = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete | FileShare.Inheritable);
+        var s = new StartInfo { cb = Marshal.SizeOf<StartInfo>(), flags = 0x100, stdout = f.SafeFileHandle.DangerousGetHandle(), stderr = f.SafeFileHandle.DangerousGetHandle() };   // one file, so the lines stay in order
         if (!CreateProcessW(exe, new StringBuilder($"\"{exe}\" \"{argument}\""), 0, 0, true, 0x08000400 /* no console window, Unicode environment */, block, folder, ref s, out var p))
             throw new System.ComponentModel.Win32Exception();
         try { var pr = Process.GetProcessById(p.Pid); _ = pr.SafeHandle; return pr; }

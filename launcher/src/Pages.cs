@@ -369,9 +369,9 @@ sealed partial class MainWindow
             ExportLogs(d.FileName); Tell(T("Saved: ", "Gespeichert: ") + d.FileName);
         }), double.NaN));
         l.Children.Add(Line(T("Logs of ", "Protokolle von ") + s.Name, T("Every start is recorded. The last 20 are kept.", "Jeder Start wird aufgezeichnet. Die letzten 20 bleiben."), MakeButton(T("Open folder", "Ordner öffnen"), () => OpenFolder(s.LogFolder)), double.NaN));
-        if (LatestLog(s) is { } p && File.Exists(Path.Combine(p, "err.log")))
+        if (LatestLog(s) is { } p && File.Exists(Path.Combine(p, "game.log")))
         {
-            var lines = Read(Path.Combine(p, "err.log")).Split('\n');
+            var lines = Read(Path.Combine(p, "game.log")).Split('\n');
             l.Children.Add(Inset(Txt(T("Last start: ", "Letzter Start: ") + Path.GetFileName(p).Replace('_', ' '), 12.5, P("Muted")), 0, 6, 0, 4));
             var box = new TextBox { Text = string.Join('\n', lines.TakeLast(200)), IsReadOnly = true, Height = 190, FontFamily = new("Consolas"), FontSize = 12, Padding = new(6), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             box.Loaded += (_, _) => box.ScrollToEnd(); l.Children.Add(box);

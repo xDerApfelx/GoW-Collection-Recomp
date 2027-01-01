@@ -373,7 +373,7 @@ static class Core
         foreach (var old in Directory.GetDirectories(s.LogFolder).Order().SkipLast(20)) Directory.Delete(old, true);
         var environment = GameEnvironment(s);
         File.WriteAllText(Path.Combine(log, "info.log"), $"{s.Name}, {s.Disc}, started {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n{SystemText()}\r\nBuilt: {File.GetLastWriteTime(s.Program):yyyy-MM-dd HH:mm}{(Outdated(s) ? ", older than the sources" : "")}\r\nMods: {string.Join(", ", ActiveMods(s))}\r\n\r\n{string.Join("\r\n", environment.OrderBy(e => e.Key).Select(e => $"{e.Key}={e.Value}"))}\r\n\r\n");
-        return Devices.StartGame(s.Program, Path.Combine(Root, "work", "elf", s.Elf), s.Folder, environment, Path.Combine(log, "out.log"), Path.Combine(log, "err.log"));
+        return Devices.StartGame(s.Program, Path.Combine(Root, "work", "elf", s.Elf), s.Folder, environment, Path.Combine(log, "game.log"));
     }
 
     public static void CopyFolder(string from, string to)

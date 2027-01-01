@@ -107,6 +107,9 @@ static class SelfTest
             {
                 var n = Environment.UserName;
                 P("Name removed", !Core.Anonymise($@"C:\Users\{n}\x {n} C:/Users/{n}/y").Contains(n, StringComparison.OrdinalIgnoreCase));
+                var both = Path.Combine(tmp, "both.log");
+                using (var e = Devices.StartGame(Environment.ProcessPath!, "--echo", tmp, [], both)) e.WaitForExit(20000);
+                P("Both outputs reach the log", Core.Read(both) is var x && x.Contains("to stdout") && x.Contains("to stderr"));
                 var start = Path.Combine(s.LogFolder, "2099-01-01_00-00-00"); Directory.CreateDirectory(start);
                 P("A crash is named in the log", Core.Ending(s, unchecked((int)0xC0000005), 125) == "crashed (access violation)" && File.ReadAllText(Path.Combine(start, "info.log")).Contains("After 2 min 5 s: crashed (access violation), code 0xC0000005"));
                 var z = Path.Combine(tmp, "report.zip"); Core.ExportLogs(z);
