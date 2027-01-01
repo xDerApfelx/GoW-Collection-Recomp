@@ -1,5 +1,5 @@
 """Tests for setup.py with small made-up discs: python -m unittest discover tests"""
-import contextlib, hashlib, io, os, struct, sys, tempfile, time, unittest, zlib
+import contextlib, hashlib, io, os, struct, sys, tempfile, time, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -138,7 +138,6 @@ class Setup(unittest.TestCase):
     def test_refusals(self):
         self.refused(self.dir / 'nothing', 'Not found')
         self.refused(self.disc({'readme.txt': b'x'}, 'empty'), 'no PS3_GAME')
-        self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229')}), 'BCUS98229', 'version 01.00', 'never been tested', 'European')
         self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCES01741', 'God of War: Ascension (EU)')}), 'God of War: Ascension (EU) (BCES01741', 'needs God of War Collection')
         self.refused(self.image({**DISC, 'PS3_GAME/PARAM.SFO': b'\x9a' * 200}), 'decrypted')
         self.refused(self.image({**DISC, 'PS3_GAME/USRDIR/GOW2.self': b'\x9a' * 5000}), 'still encrypted')
@@ -167,6 +166,21 @@ class Setup(unittest.TestCase):
         (self.dir / 'disc/PS3_GAME/USRDIR/GOW1.elf').write_bytes(program)
         setup.decrypt('gow1')
         self.assertEqual((setup.WORK / 'elf/BCES00791_GOW1.elf').read_bytes(), program)
+
+    def test_other_edition(self):
+        """Another edition may be tried. It is built if its programs are the same, otherwise the message says what to report."""
+        disc = self.disc({**DISC, 'PS3_GAME/PARAM.SFO': sfo('BCUS98229')}, 'us')
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(setup.take(disc), 'BCES00791')
+        self.assertIn('BCUS98229, version 01.00) has never been tested', out.getvalue())
+        setup.app_keys = lambda revision: []
+        with self.assertRaises(setup.SetupError) as e:
+            setup.decrypt('gow1')
+        for w in ('BCUS98229', 'GOW1.self ' + hashlib.sha256(SELF).hexdigest()[:16], 'report'):
+            self.assertIn(w, str(e.exception))
+        (disc / 'PS3_GAME/USRDIR/GOW1.self').write_bytes(b'\x7fELF same')
+        setup.GAMES['gow1']['sha256'] = hashlib.sha256(b'\x7fELF same').hexdigest()
+        setup.decrypt('gow1')
 
     def test_progress(self):
         """The bar moves while the few large files compile, never goes back and names what is being done."""
@@ -204,29 +218,6 @@ class Setup(unittest.TestCase):
         self.assertLess(seen[0][0] - begin, 1.5)
         with self.assertRaises(setup.SetupError):
             setup.call(sys.executable, '-c', 'raise SystemExit(3)', game='gow1')
-
-    def test_film_in_archive(self):
-        block, film = 1 << 16, os.urandom(70000) + bytes(70000)
-        parts, sizes = [], []
-        names = b'/a.txt\n/_movies/x.m2v'
-        for d in (names, b'hello', film):
-            first = len(sizes)
-            packed = b''
-            for i in range(0, len(d), block):
-                z = zlib.compress(d[i:i + block])
-                z = z if len(z) < len(d[i:i + block]) else d[i:i + block]
-                sizes.append(len(z) % block)
-                packed += z
-            parts.append((first, len(d), packed))
-        toc = 32 + 30 * 3 + 2 * len(sizes)
-        table, body = b'', b''
-        for first, size, packed in parts:
-            table += bytes(16) + struct.pack('>I', first) + size.to_bytes(5, 'big') + (toc + len(body)).to_bytes(5, 'big')
-            body += packed
-        path = self.dir / 'x.psarc'
-        path.write_bytes(struct.pack('>4sI4s5I', b'PSAR', 0x10004, b'zlib', toc, 30, 3, block, 0) + table + b''.join(struct.pack('>H', s) for s in sizes) + body)
-        self.assertEqual(setup.film_in_archive(path, '/_movies/x.m2v'), film)
-        self.assertEqual(setup.film_in_archive(path, '/_movies/x.m2v', 1000), film[:1000])
 
     def test_patch(self):
         (self.dir / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\nfive\n')

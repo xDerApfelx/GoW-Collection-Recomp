@@ -14,7 +14,7 @@ record Game(string Id, string Name, string Elf, string Disc, int Width, int Heig
     public bool IsVolume2 => Disc == "BCES01277";
     public string Folder => Path.Combine(Core.SavesFolder, Id);
     public string Program => Path.Combine(Core.Root, "build", Id, Id + ".exe");
-    public string Picture => new[] { Path.Combine(Core.Root, "work", "launcher", Id + "_card.jpg"), Path.Combine(Core.Root, "work", "disc", Disc, "PS3_GAME", "PIC1.PNG") }.FirstOrDefault(File.Exists) ?? "";
+    public string Picture => new[] { Path.Combine(Core.Root, "work", "launcher", Id + "_cover.jpg"), Path.Combine(Core.Root, "work", "disc", Disc, "PS3_GAME", "PIC1.PNG") }.FirstOrDefault(File.Exists) ?? "";
     public string SaveFolder => Path.Combine(Folder, "gamedata", "dev_hdd0", "home", "00000001", "savedata");
     public string ShaderFolder => Path.Combine(Folder, "scratch", "rsx_shader_cache_v2");
     public string ModFolder => Path.Combine(Core.Root, "mods", Id);
@@ -313,14 +313,35 @@ static class Core
     }
 
     /// <summary>Which disc a folder or ISO is, or what is wrong with it. Both empty if there is no Python to ask.</summary>
-    public static async Task<(string Disc, string Problem)> Identify(string path)
+    public static async Task<(string Disc, string Problem, string Note)> Identify(string path)
     {
         var lines = new List<string>();
         using var p = await Task.Run(() => Setup(l => { lock (lines) lines.Add(l); }, "--identify", path));
-        if (p == null) return ("", "");
+        if (p == null) return ("", "", "");
         await p.WaitForExitAsync();
         var last = lines.LastOrDefault(l => l.Trim() != "") ?? "";
-        return p.ExitCode == 0 ? (last.Trim(), "") : ("", Regex.Replace(last, @"^\w+: ", ""));
+        return p.ExitCode == 0 ? (last.Trim(), "", string.Join("\n", lines.Where(l => l.Trim() != "").SkipLast(1))) : ("", Regex.Replace(last, @"^\w+: ", ""), "");
+    }
+
+    /// <summary>Loads the missing covers of the original games from the public libretro collection: none is part of this project. True if there is a new one.</summary>
+    public static async Task<bool> LoadCovers()
+    {
+        var any = false;
+        foreach (var s in Games)
+        {
+            var file = Path.Combine(Root, "work", "launcher", s.Id + "_cover.jpg");
+            if (File.Exists(file)) continue;
+            try
+            {
+                var c = Data.GetProperty("games").GetProperty(s.Id).GetProperty("cover");
+                var data = await Update.Http.GetByteArrayAsync(c.GetProperty("url").GetString());
+                if (!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).Equals(c.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                MainWindow.SaveCover(data, c.GetProperty("top").GetInt32(), file + ".new"); File.Move(file + ".new", file, true); any = true;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or NotSupportedException) { }   // only a picture; the next start tries again
+        }
+        return any;
     }
 
     /// <summary>Frames per second the game aims for. With VSync never more than the monitor shows.</summary>

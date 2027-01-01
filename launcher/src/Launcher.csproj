@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Gow</RootNamespace>
     <AssemblyName>God of War Collection</AssemblyName>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>../icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

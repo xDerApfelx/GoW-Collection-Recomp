@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+Real covers, and a way to try other editions.
+
+If you come from 0.4.0, nothing has to be built again. Settings, saves and mods stay.
+
+### New
+
+- **Covers of the original games.** Every game can be told apart at a glance. The launcher loads the four pictures once from the public [libretro collection](https://github.com/libretro-thumbnails); they are not part of this project.
+- **Other editions can be tried.** Until now the launcher refused every disc except the two European ones, BCES00791 and BCES01277. Now it warns you that yours is untested and lets the setup compare the programs. If they are the same, the games are built. If not, you get a line to report.
+
+### Known
+
+- No other edition than BCES00791 and BCES01277 has been tested yet. Please tell us how yours does.
+- Nobody has played one of the games to the end yet.
+
 ## 0.4.0
 
 A clearer setup, a picture for each game, and more choice for FSR.

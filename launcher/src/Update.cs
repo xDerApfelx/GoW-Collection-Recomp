@@ -21,7 +21,7 @@ static class Update
     public static string State = "";
     public static Release? Newer;
 
-    static readonly HttpClient Http = New();
+    public static readonly HttpClient Http = New();
     static HttpClient New() { var h = new HttpClient { Timeout = TimeSpan.FromMinutes(30) }; h.DefaultRequestHeaders.UserAgent.ParseAdd("GoW-Collection-Launcher"); return h; }
 
     public static async Task Check()

@@ -30,6 +30,9 @@ FFmpeg (LGPL-2.1) and [stb](https://github.com/nothings/stb) (public domain / MI
 the program files with `unself.py` from GoW-Ascension-Recomp, a port of RPCS3's code, and reads the public key for it
 from RPCS3's source. Neither is part of this repository.
 
+The launcher loads the covers of the four games from the [libretro thumbnails](https://github.com/libretro-thumbnails)
+collection. They belong to Sony Interactive Entertainment and are not part of this repository.
+
 ## Ideas, no code taken
 
 | Project | By | What we learned from it | Licence |

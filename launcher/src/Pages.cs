@@ -401,8 +401,8 @@ sealed partial class MainWindow
         string? Folder() { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog(this) == true ? d.FolderName : null; }
         string? File(string filter) { var d = new Microsoft.Win32.OpenFileDialog { Filter = filter }; return d.ShowDialog(this) == true ? d.FileName : null; }
         Heading(l, T("1. Your own games", "1. Deine eigenen Spiele"));
-        l.Children.Add(Inset(Txt(T("The European discs BCES00791 and BCES01277, as an extracted folder, a jailbreak folder or a decrypted ISO. Your copy is only read, never changed. A folder stays where it is. An ISO is unpacked and needs its size in free space again. Other editions, such as the American one, have never been tested: choose yours, and the launcher tells you what it is and what to report.",
-            "Die europäischen Discs BCES00791 und BCES01277, als entpackter Ordner, Jailbreak-Ordner oder entschlüsselte ISO. Deine Kopie wird nur gelesen, nie verändert. Ein Ordner bleibt, wo er ist. Eine ISO wird entpackt und braucht ihre Größe noch einmal als freien Platz. Andere Ausgaben, zum Beispiel die amerikanische, wurden nie getestet: Wähle deine aus, dann sagt der Launcher, welche es ist und was du melden kannst."), 13, P("Muted")), 0, 2, 0, 4));
+        l.Children.Add(Inset(Txt(T("The European discs BCES00791 and BCES01277, as an extracted folder, a jailbreak folder or a decrypted ISO. Your copy is only read, never changed. A folder stays where it is. An ISO is unpacked and needs its size in free space again. Other editions, such as the American one, have never been tested. You are welcome to try yours: the setup checks whether it fits. Please report whether it works.",
+            "Die europäischen Discs BCES00791 und BCES01277, als entpackter Ordner, Jailbreak-Ordner oder entschlüsselte ISO. Deine Kopie wird nur gelesen, nie verändert. Ein Ordner bleibt, wo er ist. Eine ISO wird entpackt und braucht ihre Größe noch einmal als freien Platz. Andere Ausgaben, zum Beispiel die amerikanische, wurden nie getestet. Probier deine gern aus: Die Einrichtung prüft, ob sie passt. Bitte melde, ob es geht."), 13, P("Muted")), 0, 2, 0, 4));
         foreach (var (key, title, _) in Collections)
             Pick(key, title, T("Not chosen. One of the two is enough.", "Nicht gewählt. Eine von beiden reicht."), (T("Folder", "Ordner"), Folder), ("ISO", () => File("ISO|*.iso")));
         Heading(l, T("2. Build the games", "2. Spiele bauen"));
@@ -429,9 +429,10 @@ sealed partial class MainWindow
     async void UseCopy(string key, string path)
     {
         checking = key; Rebuild();
-        var (disc, problem) = await Identify(path);
+        var (disc, problem, note) = await Identify(path);
         checking = "";
         if (problem != "") { Rebuild(); MessageBox.Show(this, $"{problem}\n\n{path}", "God of War Collection", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (note != "") MessageBox.Show(this, note, "God of War Collection", MessageBoxButton.OK, MessageBoxImage.Warning);
         var right = Collections.FirstOrDefault(c => c.Disc == disc, Collections.First(c => c.Key == key));
         Set(right.Key, path); Rebuild();
         if (right.Key != key) MessageBox.Show(this, T($"This is {right.Title} ({disc}), not {Collections.First(c => c.Key == key).Title}. It was put into its own field.", $"Das ist {right.Title} ({disc}), nicht {Collections.First(c => c.Key == key).Title}. Sie steht jetzt in ihrem eigenen Feld."), "God of War Collection", MessageBoxButton.OK, MessageBoxImage.Warning);

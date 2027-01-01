@@ -52,6 +52,7 @@ sealed partial class MainWindow : Window
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }   // another program of the same name, or one that just ended
         ShowPage("Home");
         timer.Start();
+        Loaded += async (_, _) => { if (await LoadCovers()) Rebuild(); };
         Loaded += async (_, _) => { Update.CleanUp(Root); if (W("updates") == "1") { await Update.Check(); if (Update.Newer != null || page == "Launcher") Rebuild(); } };
     }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int a, ref int w, int n);
@@ -92,6 +93,22 @@ sealed partial class MainWindow : Window
         if (!File.Exists(file)) return null;
         var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = width; b.UriSource = new Uri(file); b.EndInit(); b.Freeze();
         return b;
+    }
+    /// <summary>A cover without the console's strip at the top, in the shape of the large tiles. What is missing below fades to black.</summary>
+    public static void SaveCover(byte[] data, int top, string file)
+    {
+        const int w = 720, h = 1060;
+        var b = BitmapFrame.Create(new MemoryStream(data), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        var cut = new CroppedBitmap(b, new(0, top, b.PixelWidth, b.PixelHeight - top)); var end = (double)w * cut.PixelHeight / cut.PixelWidth;
+        var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+        using (var d = v.RenderOpen())
+        {
+            d.DrawRectangle(Brushes.Black, null, new(0, 0, w, h)); d.DrawImage(cut, new(0, 0, w, end));
+            if (end < h) d.DrawRectangle(new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90), null, new(0, end - 260, w, 261));
+        }
+        var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v);
+        var j = new JpegBitmapEncoder { QualityLevel = 92 }; j.Frames.Add(BitmapFrame.Create(r));
+        using var f = File.Create(file); j.Save(f);
     }
     static void OpenFolder(string folder) { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
     static string Lifetime(long s) => s < 60 ? T("not played yet", "noch nicht gespielt") : s < 3600 ? $"{s / 60} min" : $"{s / 3600} h {s % 3600 / 60} min";

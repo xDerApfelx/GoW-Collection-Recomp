@@ -1,14 +1,15 @@
 # God of War Collection for PC
 
-An unofficial Windows port of the two European PS3 collections, built on your own PC from your own copy of the games.
-One launcher for all four:
+An unofficial Windows port of **both** PS3 collections: **God of War Collection** and **God of War Collection: Volume II**.
+Four games, one launcher, built on your own PC from your own copy.
 
-| Game | Disc |
-|---|---|
-| God of War | God of War Collection, BCES00791 |
-| God of War II | God of War Collection, BCES00791 |
-| Chains of Olympus | God of War Collection: Volume II, BCES01277 |
-| Ghost of Sparta | God of War Collection: Volume II, BCES01277 |
+| Collection | Games | Tested disc |
+|---|---|---|
+| God of War Collection | God of War, God of War II | Europe, **BCES00791**, version 01.00 |
+| God of War Collection: Volume II | Chains of Olympus, Ghost of Sparta | Europe, **BCES01277**, version 01.00 |
+
+These two European discs are the ones we own, use and test. At the moment they are the only supported version. Do you have
+another one? [You are welcome to try it](#other-editions) and tell us whether it works.
 
 It is not an emulator. The PS3 program is translated to C++ once and compiled into a normal Windows program.
 
@@ -20,8 +21,8 @@ It is not an emulator. The PS3 program is translated to C++ once and compiled in
 
 ## State
 
-Early version. All four games start, show picture and sound, and have been tested up to their first fights. Nobody has
-played one to the end yet, so expect bugs.
+Early version, but it already runs well: all four games start, have picture and sound, and reach 60 frames per second on our
+PC. We tested them up to their first fights, not from beginning to end. So expect bugs, and please report them.
 
 | | Tested | Not tested yet |
 |---|---|---|
@@ -29,11 +30,15 @@ played one to the end yet, so expect bugs.
 | Graphics card | AMD Radeon RX 9070 XT | NVIDIA, Intel, older AMD cards |
 | Games | BCES00791 and BCES01277, version 01.00 | every other edition, and the PS3 update 01.01 |
 
-## New in 0.4.0
+## What is new
 
+**0.4.1**
+- Real covers, so you see at once which game is which
+- Other editions can be tried: the setup checks whether they fit
+
+**0.4.0**
 - The setup shows each step, the time and the percentage of each game, and keeps running while you use other pages
-- A wrong folder is noticed as soon as you choose it, and other editions are named
-- Each game has its own picture, made from your own copy
+- A wrong folder is noticed as soon as you choose it
 - FSR 4 on more Radeon cards, and FSR 3.1 as a choice of its own
 - Many settings tell you the value of the original game
 
@@ -62,8 +67,8 @@ Everything else is in the [changelog](CHANGELOG.md).
 ## What you need
 
 - Windows 10 or 11 (64 bit) and a graphics card with DirectX 12. FSR 4 needs a Radeon RX 6000 or newer; every other card gets FSR 3.1 by itself.
-- One or both **European** discs in their original version 01.00. Only these have been tested.
-  Other editions contain different programs; see [Other editions](#other-editions).
+- One or both **European** discs in their original version 01.00. Only these have been tested;
+  for others see [Other editions](#other-editions).
 - About 3 GB of free space, plus the size of the ISO if you use one (up to 22 GB), and an internet connection for the setup
 
 Nothing else. No emulator, no Python, no compiler: the launcher brings or downloads what it needs into its own folder.
@@ -77,7 +82,8 @@ Nothing else. No emulator, no Python, no compiler: the launcher brings or downlo
 | Decrypted ISO (`.dec.iso`, or an `.iso` that is already decrypted) | Yes | Choose the file. It is unpacked once; afterwards you may delete the ISO. |
 | Encrypted ISO (for example a Redump image) | Not directly | Decrypt it first with its disc key. The setup recognises it and tells you. |
 | The disc itself | Not directly | Make a folder with [PS3 Disc Dumper](https://github.com/13xforever/ps3-disc-dumper) and a compatible Blu-ray drive. |
-| PSN download (`.pkg`), US or Asian disc | Not yet | See [Other editions](#other-editions). |
+| US, Asian or another disc of the collections | Untested | Try it and tell us, see [Other editions](#other-editions). |
+| PSN download (`.pkg`) | Not yet | |
 
 Two kinds of encryption are often mixed up. A "decrypted" folder or ISO only has the *disc* encryption removed. The
 four programs on it (`GOW1.self`, `GOW2.self`, `coo.ppu.self`, `gos.ppu.self`) are still encrypted. The setup takes
@@ -85,10 +91,15 @@ care of that by itself.
 
 ### Other editions
 
-We only own the two European discs, so nothing else has ever been tested. The US, Asian and PSN editions contain
-different programs, and our changes are made for exact places in the European ones. The launcher therefore recognises
-another edition, names it and stops, instead of building a broken game. Please
-[report it](../../issues/new/choose) with the line the launcher shows: that is how support can be added.
+Only the European discs BCES00791 and BCES01277 have been tested. US, Asian and other discs of the collections have not,
+because we do not own them. You can try yours:
+
+1. Choose it on the Setup page. The launcher names the edition and warns you that it is untested.
+2. The setup compares its programs with the European ones. If they are the same, the games are built as usual.
+3. If they differ, the setup stops and shows a line with the edition. Nothing is damaged. Our changes are made for exact places in the European programs, so such an edition needs work of its own.
+
+Either way, [please tell us](../../issues/new/choose), with that line if you got one. That is how support for more editions can
+be added. Single games from the PSN (`.pkg`) cannot be chosen yet.
 
 ## Setup
 
@@ -113,7 +124,7 @@ Setup page says so and builds them again. You can turn the check off on the Laun
 
 ## Privacy
 
-The launcher sends no usage data. It only asks GitHub for updates.
+The launcher sends no usage data. It only asks GitHub for updates, and loads four covers from there once.
 
 ## Help and feedback
 
@@ -126,7 +137,8 @@ reports from NVIDIA and Intel are especially welcome.
 
 | Message | Meaning |
 |---|---|
-| ... has never been tested | The copy is a different edition, see [Other editions](#other-editions). |
+| ... has never been tested | The copy is another edition. You can try it, see [Other editions](#other-editions). |
+| This edition contains a different program | It cannot be built yet. Please report the line that is shown. |
 | Several games in this folder | Choose the folder of one collection, not the folder above it. |
 | Still encrypted, decrypt the ISO first | The disc encryption is still there, see the table above. |
 | A changed program or a different version | The program file was patched, as in some jailbreak copies, or is not version 01.00. |

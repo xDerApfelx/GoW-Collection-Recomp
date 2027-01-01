@@ -5,7 +5,7 @@
 A copy can be an extracted disc folder, a jailbreak folder (both hold PS3_GAME) or a decrypted ISO. Folders are
 only read, never changed. An ISO is unpacked to work/disc, which needs as much free space as the ISO itself.
 Running it again continues where it stopped. Everything it does is written to work/setup.log."""
-import argparse, hashlib, json, math, os, queue, re, shutil, struct, subprocess, sys, threading, time, urllib.request, zipfile, zlib
+import argparse, hashlib, json, math, os, queue, re, shutil, struct, subprocess, sys, threading, time, urllib.request, zipfile
 import _winapi
 from pathlib import Path
 
@@ -266,54 +266,6 @@ def call(*command, game, start=0, end=100):
         raise SetupError(T(f'A step failed (code {p.returncode}). The details are in {WORK / "setup.log"}.', f'Ein Schritt ist gescheitert (Code {p.returncode}). Einzelheiten stehen in {WORK / "setup.log"}.'))
 
 
-# ---- A picture for each game -----------------------------------------------------------------------------------------
-def film_in_archive(path, name, limit=60 << 20):
-    """The beginning of one file in a PSARC archive."""
-    with open(path, 'rb') as f:
-        magic, _, _, toc, entry, count, block, _ = struct.unpack('>4sI4s5I', f.read(32))
-        if magic != b'PSAR' or entry != 30:
-            raise ValueError('not a PSARC archive')
-        table = f.read(toc - 32)
-        width = 2 if block <= 1 << 16 else 3 if block <= 1 << 24 else 4
-        sizes = table[count * entry:]
-
-        def read(i, limit):
-            first, size, at = struct.unpack_from('>I', table, i * entry + 16)[0], *(int.from_bytes(table[i * entry + o:i * entry + o + 5], 'big') for o in (20, 25))
-            size, out = min(size, limit), b''
-            f.seek(at)
-            while len(out) < size:
-                n = int.from_bytes(sizes[first * width:first * width + width], 'big')
-                data = f.read(n or block)
-                if not data:
-                    raise ValueError('the archive ends too early')
-                out += zlib.decompress(data) if n and data[:1] == b'\x78' else data
-                first += 1
-            return out[:size]
-        return read(read(0, 1 << 24).decode().split('\n').index(name) + 1, limit)
-
-
-def picture(game):
-    """work/launcher/<game>_card.jpg, cut from one of the game's own films: a disc has only one picture for both games."""
-    g = GAMES[game]
-    film, name, at, x = g['picture']
-    source, target = WORK / 'disc' / g['disc'] / 'PS3_GAME/USRDIR' / film, WORK / 'launcher' / f'{game}_card.jpg'
-    if target.exists():
-        return
-    try:
-        target.parent.mkdir(exist_ok=True)
-        data = film_in_archive(source, name) if name else None
-        part = target.with_name(target.name + '.new.jpg')
-        p = subprocess.run([str(DEPS / 'ffmpeg/bin/ffmpeg.exe'), '-v', 'error', '-y', '-f', *(('mpegvideo', '-i', '-') if name else ('mpeg', '-i', str(source))), '-an', '-ss', str(at),
-                            '-vf', f'crop=iw:min(ih\\,iw*0.7):0:0,scale=1280:720,crop=540:720:740*{x}:0,scale=720:960', '-frames:v', '1', '-update', '1', '-q:v', '3', str(part)],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120, **({'input': data} if name else {'stdin': subprocess.DEVNULL}))
-        if part.exists() and part.stat().st_size:
-            part.replace(target)
-        else:
-            log(p.stderr.decode('utf8', 'replace'))
-    except (OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError) as e:   # only a picture: the launcher shows the disc's then
-        log(f'No picture for {game}: {e}')
-
-
 # ---- Your copy of the games ------------------------------------------------------------------------------------------
 class Iso:
     """Reads the files of a decrypted PS3 ISO (ISO 9660 with or without Joliet names, files over 4 GB included)."""
@@ -441,11 +393,13 @@ def identify(path):
     games = [g for g in GAMES.values() if g['disc'] == disc]
     if not games:
         what = f'{title} ({disc}, version {info.get("VERSION", "?")})'
-        if re.search(r'god of war\W*(collection|origins)', title, re.I):
-            raise SetupError(T(f'This is {what}, another edition of the collection. It has never been tested, and it contains different programs than the European discs BCES00791 and BCES01277, so it cannot be built yet. '
-                               'Please report it on the Support page with this line: then support for it can be added.',
-                               f'Das ist {what}, eine andere Ausgabe der Collection. Sie wurde noch nie getestet und enthält andere Programme als die europäischen Discs BCES00791 und BCES01277. Deshalb lässt sie sich noch nicht bauen. '
-                               'Bitte melde sie auf der Hilfe-Seite mit dieser Zeile, dann kann sie dazukommen.'))
+        ours = next((d for d in dict.fromkeys(g['disc'] for g in GAMES.values())
+                     if all(source.has('PS3_GAME/USRDIR/' + g['self']) for g in GAMES.values() if g['disc'] == d)), None)
+        if re.search(r'god of war\W*(collection|origins)', title, re.I) and ours:
+            say(T(f'{what} has never been tested. Only the European discs BCES00791 and BCES01277 are. Try it: the setup checks whether its programs are the same. Please report on the Support page whether it works.',
+                  f'{what} wurde noch nie getestet, nur die europäischen Discs BCES00791 und BCES01277. Probier es aus: Die Einrichtung prüft, ob die Programme gleich sind. Bitte melde auf der Hilfe-Seite, ob es geht.'))
+            disc, games = ours, [g for g in GAMES.values() if g['disc'] == ours]
+    if not games:
         raise SetupError(T(f'This is {what}. The launcher needs God of War Collection (BCES00791) or God of War Collection: Volume II (BCES01277).',
                            f'Das ist {what}. Der Launcher braucht God of War Collection (BCES00791) oder God of War Collection: Volume II (BCES01277).'))
     for g in games:
@@ -504,6 +458,11 @@ def decrypt(game):
             return
     changed = SetupError(T(f'{g["self"]} is a changed program or a different version of the game. Only the original European discs (01.00) work.',
                            f'{g["self"]} ist ein verändertes Programm oder eine andere Version des Spiels. Nur die europäischen Original-Discs (01.00) gehen.'))
+    info = about((WORK / 'disc' / g['disc'] / 'PS3_GAME/PARAM.SFO').read_bytes())
+    if info.get('TITLE_ID') != g['disc']:
+        name = f'{info.get("TITLE")} ({info.get("TITLE_ID")}, version {info.get("VERSION")}, {g["self"]} {sha256(source)[:16]})'
+        changed = SetupError(T(f'This edition contains a different program than the European disc, so it cannot be built yet. Please report it on the Support page with this line: {name}',
+                               f'Diese Ausgabe enthält ein anderes Programm als die europäische Disc und lässt sich deshalb noch nicht bauen. Bitte melde sie auf der Hilfe-Seite mit dieser Zeile: {name}'))
     with open(source, 'rb') as f:
         head = f.read(10)
     if head[:4] != b'SCE\0':
@@ -561,8 +520,6 @@ def main():
     for g in games:
         decrypt(g)
         say(f'   {GAMES[g]["name"]}: ok')
-        if not a.check:
-            picture(g)
     if a.check:
         return
     for n, g in enumerate(games, 1):

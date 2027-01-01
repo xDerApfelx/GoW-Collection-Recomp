@@ -1,14 +1,27 @@
 # God of War Collection für PC
 
-Ein inoffizieller Windows-Port der beiden europäischen PS3-Collections (BCES00791 und BCES01277): God of War,
-God of War II, Chains of Olympus und Ghost of Sparta in einem Launcher. Die Spiele werden auf deinem PC aus deiner
-eigenen Kopie gebaut. **Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
+Ein inoffizieller Windows-Port **beider** PS3-Collections: vier Spiele, ein Launcher, gebaut auf deinem PC aus deiner eigenen
+Kopie.
+
+| Collection | Spiele | Getestete Disc |
+|---|---|---|
+| God of War Collection | God of War, God of War II | Europa, **BCES00791**, Version 01.00 |
+| God of War Collection: Volume II | Chains of Olympus, Ghost of Sparta | Europa, **BCES01277**, Version 01.00 |
+
+Diese beiden europäischen Discs besitzen, benutzen und testen wir selbst. Andere Versionen kannst du gern ausprobieren: Die
+Einrichtung prüft, ob sie passen. Bitte sag uns, ob es geht.
+
+**Hier sind keine Spieldateien enthalten.** Alles Ausführliche steht in der [englischen README](README.md).
+
+## Neu in 0.4.1
+
+- Echte Cover: Man sieht sofort, welches Spiel welches ist
+- Andere Ausgaben lassen sich ausprobieren
 
 ## Neu in 0.4.0
 
 - Die Einrichtung zeigt jeden Schritt, die Zeit und die Prozente je Spiel und läuft weiter, während du andere Seiten benutzt
 - Ein falscher Ordner fällt sofort beim Auswählen auf, andere Ausgaben werden erkannt
-- Jedes Spiel hat ein eigenes Bild aus deiner eigenen Kopie
 - FSR 4 auf mehr Radeon-Karten, FSR 3.1 einzeln wählbar
 - Viele Einstellungen nennen den Wert des Originalspiels
 
@@ -20,7 +33,8 @@ eigenen Kopie gebaut. **Hier sind keine Spieldateien enthalten.** Alles Ausführ
 | Jailbreak-Ordner mit `PS3_GAME` | Ja, genauso. |
 | Entschlüsselte ISO (`.dec.iso` oder fertige ISO) | Ja, wird einmal entpackt. |
 | Verschlüsselte ISO (zum Beispiel Redump) | Erst mit dem Disc-Schlüssel entschlüsseln. |
-| PSN-Version, US- oder Asien-Disc | Noch nicht. Darin stecken andere Programme, getestet sind nur die beiden europäischen Discs. Der Launcher erkennt die Ausgabe und sagt es; bitte melden. |
+| US-, Asien- oder andere Disc der Collections | Nicht getestet. Ausprobieren und bitte melden, ob es geht. |
+| PSN-Version (`.pkg`) | Noch nicht. |
 
 ## Einrichten
 

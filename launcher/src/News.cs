@@ -7,6 +7,12 @@ static class News
 {
     public static (string Title, string[] Points)[] List =>
     [
+        ("0.4.1",
+        [
+            T("Real covers: you see at once which game is which.", "Echte Cover: Man sieht sofort, welches Spiel welches ist."),
+            T("You can try other editions than the European ones. The setup checks whether they fit.", "Du kannst andere Ausgaben als die europäischen ausprobieren. Die Einrichtung prüft, ob sie passen."),
+            T("Nothing has to be built again if you come from 0.4.0.", "Wer 0.4.0 hat, muss nichts neu bauen."),
+        ]),
         ("0.4.0",
         [
             T("Setup shows what it is doing, with time and percent for each game. You can use the other pages meanwhile.", "Die Einrichtung zeigt, was sie gerade macht, mit Zeit und Prozent für jedes Spiel. Die anderen Seiten bleiben benutzbar."),
